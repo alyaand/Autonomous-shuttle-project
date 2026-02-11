@@ -91,20 +91,24 @@ class StaticCanPublisher(Node):
 
         # Mapping: { 'command': ('State Name', gear, brake, pedal, steering_angle) }
         cmd_map = {
-            'n':  ('simple neutral', Gear.NEUTRAL, 0, 0, 0),
-            'f':  ('simple forward', Gear.FORWARD, 0, 0, 0),
-            'r':  ('simple reverse', Gear.REVERSE, 0, 0, 0),
-            'sl': ('steer left',     Gear.FORWARD, 0, 0, -15),
-            'sr': ('steer right',    Gear.FORWARD, 0, 0, 15),
-            'b' : ('simple break',   Gear.NEUTRAL, 255, 0, 0),
-            'f1':  ('pedal forward', Gear.FORWARD, 0, 50, 0),
-            'f2':  ('pedal forward', Gear.FORWARD, 0, 100, 0),
-            'f3':  ('pedal forward', Gear.FORWARD, 0, 150, 0),
-            'f4':  ('pedal forward', Gear.FORWARD, 0, 200, 0),
-            'r1':  ('pedal forward', Gear.REVERSE, 0, 50, 0),
-            'r2':  ('pedal forward', Gear.REVERSE, 0, 100, 0),
-            'r3':  ('pedal forward', Gear.REVERSE, 0, 150, 0),
-            'r4':  ('pedal forward', Gear.REVERSE, 0, 200, 0)
+            'f':  ('forward',       Gear.FORWARD, 0, 0, 0),
+            'f1': ('f_acc_slow',    Gear.FORWARD, 0, 80, 0),
+            'f2': ('f_acc_mod',     Gear.FORWARD, 0, 160, 0),
+            'f3': ('f_acc_fast',    Gear.FORWARD, 0, 255, 0),
+
+            'b1': ('break_fast',    Gear.NEUTRAL, 255, 0, 0),
+            'b2': ('break_mod',     Gear.NEUTRAL, 160, 0, 0),
+            'b3': ('break_slow',    Gear.NEUTRAL, 80, 0, 0),
+
+            'fr': ('f_right_full',      Gear.FORWARD, 0, 0, 15),
+            'fl': ('f_left_full',       Gear.FORWARD, 0, 0, -15),
+            'sr': ('set_right_full',    Gear.NEUTRAL, 0, 0, 15),
+            'sl': ('set_left_full',     Gear.NEUTRAL, 0, 0, -15),
+
+            'r':  ('reverse',       Gear.REVERSE, 0, 0, 0),
+            'r1': ('r_acc_slow',    Gear.REVERSE, 0, 80, 0),
+            'r2': ('r_acc_mod',     Gear.REVERSE, 0, 160, 0),
+            'r3': ('r_acc_fast',    Gear.REVERSE, 0, 255, 0),
         }
 
         if command == 'e':
