@@ -19,7 +19,7 @@ class ControlTestPublisher(Node):
     def __init__(self):
         super().__init__('control_test_publisher')
 
-        self.publisher_ = self.create_publisher(VehicleControl, 'control', 10)
+        self.publisher_ = self.create_publisher(VehicleControl, '/control', 10)
         
         #===================================================================================#
         # DEFINE THE TEST SEQUENCE HERE !!!: (gear, brake, pedal, steering, duration_seconds)
