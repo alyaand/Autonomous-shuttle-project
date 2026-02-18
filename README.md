@@ -21,8 +21,8 @@ This repository contains the core software stack for the NiFT autonomous shuttle
 Create a new ros_ws
 ```bash
 # Clone this repo into a new workspace:
-mkdir ~/nift_ws
-git clone https://github.com/XAct1HP/NiFTRepoWinter2026.git
+mkdir -p ~/nift_ws && cd $_
+git clone -b task/reorganize-ws https://github.com/XAct1HP/NiFTRepoWinter2026.git
 mv NiFTRepoWinter2026 src
 
 # Build with bootstrap.sh
