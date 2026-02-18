@@ -1,10 +1,12 @@
 import rclpy
 from rclpy.node import Node
-from geometry_msgs.msg import PoseStamped, PolygonArray # Assuming standard types
-from nav_msgs.msg import Path
+from rclpy.qos import qos_profile_sensor_data
 import numpy as np
 from typing import List, Tuple
-# Note: Import additional message types here
+
+from nav_msgs.msg import Path
+from sensor_msgs.msg import NavSatFix
+from geometry_msgs.msg import TwistStamped
 
 def calculate_signed_cte(A: np.ndarray, B: np.ndarray, P: np.ndarray) -> tuple:
     """
@@ -40,76 +42,93 @@ class PlannerNode(Node):
         super().__init__('planner_node')
 
         # Subscribers (Message types needs to change according to Localization & Segmentation node)
-        self.subscription_pos = self.create_subscription(PoseStamped, '/position', self.position_callback, 10)
-        self.subscription_obs = self.create_subscription(PolygonArray, '/obstacles', self.obstacle_callback, 10)
+        self.sub_fix = self.create_subscription(NavSatFix, '/gnss/fix', self.gps_fix_callback, qos_profile_sensor_data)
+        self.sub_vel = self.create_subscription(TwistStamped, '/gnss/vel', self.gps_vel_callback, qos_profile_sensor_data)
+        # self.sub_obs = self.create_subscription(PolygonArray, '/obstacles', self.obstacle_callback, 10)
 
         # Publisher (Message type not sure yet)
         self.publisher_plan = self.create_publisher(Path, '/plan', 10)
 
         # State Variables
-        self.current_pose = None
+        self.current_lat = None
+        self.current_lon = None
+        self.current_speed = 0.0
         self.obstacles = []
-        self.waypoints = self._load_map_waypoints() # Load JSON/YAML here
+        # self.waypoints = self._load_map_waypoints() # Load JSON/YAML here
         
         # Main Timer (Control Loop - 10Hz)
         self.timer = self.create_timer(0.1, self.plan_loop)
         self.get_logger().info("Planner Node has started.")
 
-    def _load_map_waypoints(self):
-        self.get_logger().info("Loading static waypoints from map...")
-        # TODO: Implement JSON/YAML parsing here (store in self.waypoints)
+    # def _load_map_waypoints(self):
+    #     self.get_logger().info("Loading static waypoints from map...")
+    #     # TODO: Implement JSON/YAML parsing here (store in self.waypoints)
 
-        return []
+    #     return []
     
-    def _compute_path_following(self) -> tuple:
-        """
-        Computes velocity and steering based on perpendicular distance to the waypoint link.
+    # def _compute_path_following(self) -> tuple:
+    #     """
+    #     Computes velocity and steering based on perpendicular distance to the waypoint link.
+
+    #     :return: A tuple of (steering_angle, velocity)
+    #     """
+    #     if len(self.waypoints) < 2:
+    #         return 0, 0
         
-        :param self: The PlannerNode instance.
-        :return: A tuple of (steering_angle, velocity)
+    #     # Get current position (P) and current link (A -> B)
+    #     A = np.array(self.waypoints[0])
+    #     B = np.array(self.waypoints[1])
+    #     P = np.array([self.current_pose.position.x, self.current_pose.position.y])
+
+    #     # Compute the signed perpendicular distance from P to track AB
+    #     cte, side, line_dist = calculate_signed_cte(A, B, P)
+
+    #     if line_dist < 1e-6:
+    #         self.get_logger().warn("Waypoint link A and B are identical.")
+    #         return 0.0, 0.0
+
+    #     # Map CTE to corresponding steering angle and velocity
+    #     return get_control_from_cte(cte, side)
+
+    def gps_fix_callback(self, msg: NavSatFix):
         """
-        if len(self.waypoints) < 2:
-            return 0, 0
+        Handles incoming Global Position data.
+        """
+        # Extract coordinates
+        self.current_lat = msg.latitude
+        self.current_lon = msg.longitude
+        alt = msg.altitude
+
+        # Tip: In a real planner, you'd likely convert LLA to UTM or a local Map frame here
+        self.get_logger().info(f"Received Fix: Lat={self.current_lat:.6f}, Lon={self.current_lon:.6f}") # Change to debug later on
+
+    def gps_vel_callback(self, msg: TwistStamped):
+        """
+        Handles incoming Velocity data.
+        """
+        # The beacon node puts speed in twist.linear.x
+        self.current_speed = msg.twist.linear.x
         
-        # Get current position (P) and current link (A -> B)
-        A = np.array(self.waypoints[0])
-        B = np.array(self.waypoints[1])
-        P = np.array([self.current_pose.position.x, self.current_pose.position.y])
+        ts = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        
+        self.get_logger().info(f"Current Speed: {self.current_speed:.2f} m/s at time {ts}")     # Change to debug later on
 
-        # Compute the signed perpendicular distance from P to track AB
-        cte, side, line_dist = calculate_signed_cte(A, B, P)
-
-        if line_dist < 1e-6:
-            self.get_logger().warn("Waypoint link A and B are identical.")
-            return 0.0, 0.0
-
-        # Map CTE to corresponding steering angle and velocity
-        return get_control_from_cte(cte, side)
-
-    def position_callback(self, msg: PoseStamped):
-        """
-        Updates the vehicle's current position and orientation from the localization node.
-        """
-        self.current_pose = msg.pose
-        # TODO: Look into localization
-
-    def obstacle_callback(self, msg: PolygonArray):
-        """
-        Updates the list of detected obstacles from the segmentation node.
-        """
-        self.obstacles = msg.polygons
-        # TODO: Look into segmentation
+    # def obstacle_callback(self, msg: PolygonArray):
+    #     """
+    #     Updates the list of detected obstacles from the segmentation node.
+    #     """
+    #     self.obstacles = msg.polygons
+    #     # TODO: Look into segmentation
 
     def plan_loop(self):
         """
         Main control and planning loop executed at a regular frequency.
         """
-        if self.current_pose is None or not self.waypoints:
-            return
+        return
 
         # --- COMPUTE CONTROL ---
         # Calculate steering and velocity based on the current track (A -> B)
-        steering_angle, velocity = self._compute_path_following()
+        # steering_angle, velocity = self._compute_path_following()
 
         # --- OBSTACLE CHECK ---
         # If an obstacle is detected within a safety threshold, override velocity

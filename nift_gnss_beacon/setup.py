@@ -25,6 +25,7 @@ setup(
     entry_points={
     'console_scripts': [
         'beacon_node = nift_gnss_beacon.beacon_node:main',
+        'gps_simulator = nift_gnss_beacon.gps_simulator:main',
         ],
     },
 )
