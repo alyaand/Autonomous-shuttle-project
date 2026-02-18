@@ -31,7 +31,7 @@ source ros2_ws/install/setup.bash
 ros2 run nift_gnss_beacon beacon_node
 ```
 # Node topic output
-- ros2 topci echo gnss/vel
+- ros2 topic echo gnss/vel
 ```
 ---
 header:
@@ -50,7 +50,7 @@ twist:
     z: 0.0
 ---
 ```
-- ros2 topic echo gnss/vel
+- ros2 topic echo gnss/fix
 ```
 header:
   stamp:

@@ -14,19 +14,26 @@ This repository contains the core software stack for the NiFT autonomous shuttle
 
 ### 1. Prerequisites
 * **OS**: Ubuntu 22.04
-* **ROS 2**: Humble Hawksbill
-* **Python Dependencies**: (Double check with localization; add later as well).
-    ```bash
-    pip install ...
-    ```
+* **ROS 2**: Humble (installed at `/opt/ros/humble`)
 
-### 2. Build the Workspace
-From the root of your **ros_ws** folder:
+
+### 2. Build the Workspace (Teammates)
+Create a new ros_ws
 ```bash
-# Clone this repo into your src folder, then:
-colcon build --symlink-install
-# Works for both Bash and Zsh
-source install/setup.sh
+# Clone this repo into a new workspace:
+mkdir ~/nift_ws
+git clone https://github.com/XAct1HP/NiFTRepoWinter2026.git
+mv NiFTRepoWinter2026 src
+
+# Build with bootstrap.sh
+./src/bootstrap.sh
+
+# Edit .env and set MCITY_OCTANE_KEY
+nano src/nift_gnss_beacon/.env
+
+# Source
+source /opt/ros/humble/setup.bash
+source install/setup.bash
 ```
 
 ## 🚀 Usage
