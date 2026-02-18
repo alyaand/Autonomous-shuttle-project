@@ -1,41 +1,12 @@
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-import numpy as np
+from .utils import get_local_coords, calculate_signed_cte, get_control_from_cte
 from typing import List, Tuple
 
 from nav_msgs.msg import Path
 from sensor_msgs.msg import NavSatFix
 from geometry_msgs.msg import TwistStamped
-
-def calculate_signed_cte(A: np.ndarray, B: np.ndarray, P: np.ndarray) -> tuple:
-    """
-    Computes signed perpendicular distance from point P to line AB.
-    Returns (cte, side, line_dist)
-    """
-    line_vec = B - A
-    line_dist = np.linalg.norm(line_vec)
-    
-    if line_dist < 1e-6:
-        return 0.0, 0.0, line_dist
-    
-    # 2D cross product (determinant)
-    cross_product = np.cross(line_vec, P - A)
-    cte = np.abs(cross_product) / line_dist
-    side = np.sign(cross_product)
-    
-    return cte, side, line_dist
-
-def get_control_from_cte(cte: float, side: float) -> tuple:
-    """
-    Control logic mapping CTE to steering and velocity.
-    """
-    if cte > 2.0:
-        return 15.0 * side, 1.0
-    elif cte > 0.5:
-        return 8.0 * side, 3.0
-    else:
-        return 0.0, 5.0
 
 class PlannerNode(Node):
     def __init__(self):
@@ -50,8 +21,8 @@ class PlannerNode(Node):
         self.publisher_plan = self.create_publisher(Path, '/plan', 10)
 
         # State Variables
-        self.current_lat = None
-        self.current_lon = None
+        self.current_x = 0.0
+        self.current_y = 0.0
         self.current_speed = 0.0
         self.obstacles = []
         # self.waypoints = self._load_map_waypoints() # Load JSON/YAML here
@@ -94,13 +65,13 @@ class PlannerNode(Node):
         """
         Handles incoming Global Position data.
         """
-        # Extract coordinates
-        self.current_lat = msg.latitude
-        self.current_lon = msg.longitude
-        alt = msg.altitude
+        x, y = get_local_coords(msg.latitude, msg.longitude)
+        
+        self.current_x = x
+        self.current_y = y
 
-        # Tip: In a real planner, you'd likely convert LLA to UTM or a local Map frame here
-        self.get_logger().info(f"Received Fix: Lat={self.current_lat:.6f}, Lon={self.current_lon:.6f}") # Change to debug later on
+        self.get_logger().info(f"Received Fix: Lat={msg.latitude:.6f}, Lon={msg.longitude:.6f}") 
+        self.get_logger().info(f"Position: x={x:.2f}m, y={y:.2f}m") # Change to debug later on
 
     def gps_vel_callback(self, msg: TwistStamped):
         """
