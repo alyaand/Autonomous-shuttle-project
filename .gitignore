@@ -19,4 +19,3 @@ __pycache__/
 # Local data/logs
 *.log
 *.csv
-*.env
