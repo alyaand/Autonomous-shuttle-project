@@ -52,3 +52,23 @@ ros2 run nift_gnss_beacon beacon_node
 This workspace follows a standardized structure to prevent path errors and unbound variable issues.
 * **Branching**: Please use **feature/**, **bugfix/**, or **task/** prefixes for new branches. (Gemini suggestion here 🤖🤖🤖🤖)
 * **Development**: Since we use symlink-install, changes to Python scripts take effect immediately without needing a rebuild.
+
+## 🎯 Git Commit Conventions
+
+Some **Conventional Commits** standard:
+
+` <type>[optional scope]: <description> `
+
+### Commit Types
+| Type | Description |
+| :--- | :--- |
+| **feat** | A new feature for the system |
+| **fix** | A bug fix |
+| **docs** | Documentation changes only |
+| **style** | Formatting, missing semi-colons, etc; no code change |
+| **refactor** | Refactoring code that neither fixes a bug nor adds a feature |
+| **perf** | A code change that improves performance |
+| **test** | Adding missing tests or correcting existing tests |
+| **chore** | Changes to the build process or auxiliary tools (e.g., bootstrap scripts) |
+
+Example: `feat(gnss): add serial parser`
