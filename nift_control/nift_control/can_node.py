@@ -2,7 +2,7 @@
 import rclpy
 from rclpy.node import Node
 from can_msgs.msg import Frame   # from the can_msgs package
-from my_vehicle_msgs.msg import VehicleControl
+from nift_msgs.msg import VehicleControl
 
 from typing import List, Tuple
 from enum import IntEnum
@@ -65,7 +65,7 @@ class StaticCanPublisher(Node):
         msg.id = CAN_ID_ESTOP                             
         msg.data[0] = enable
         msg.dlc = DLC_ESTOP
-        return 'estop'
+        msg.header.frame_id = 'estop'
     
     def set_command(self, msg: Frame, state:str, gear: Gear, brake: int, 
                     pedal: int, steering_angle:int) -> str:
@@ -83,8 +83,7 @@ class StaticCanPublisher(Node):
         msg.id = CAN_ID_COMMAND                             
         msg.data[0:5] = [gear, brake, pedal, *compute_steering(steering_angle)]
         msg.dlc = DLC_COMMAND
-    
-        return state
+        msg.header.frame_id = state
 
     def publish_frame_manual(self, command: str):  
         msg = Frame(is_rtr=False, is_error=False, is_extended=False)
@@ -128,14 +127,14 @@ class StaticCanPublisher(Node):
 
         # Handle estop
         if (msg_in.estop):
-            state = self.set_estop(cmd)
+            self.set_estop(cmd)
         else:
-            state = self.set_command(cmd, state=msg_in.header.frame_id, gear=msg_in.gear, brake=msg_in.brake_raw, 
+            self.set_command(cmd, state=msg_in.header.frame_id, gear=msg_in.gear, brake=msg_in.brake_raw, 
                                      pedal=msg_in.pedal_raw, steering_angle=msg_in.steering_deg)
         
         self.pub.publish(cmd)
         data_hex = ' '.join([f'{x:02X}' for x in cmd.data])
-        self.get_logger().info(f"Published {state}: ID=0x{cmd.id:X} Data=[{data_hex}]")
+        self.get_logger().info(f"Published {cmd.header.frame_id}: ID=0x{cmd.id:X} Data=[{data_hex}]")
 
 
 def main(args=None):

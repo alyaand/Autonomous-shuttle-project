@@ -1,7 +1,7 @@
 import rclpy
 from rclpy.node import Node
 import time
-from my_vehicle_msgs.msg import VehicleControl  # Your custom message
+from nift_msgs.msg import VehicleControl  # Your custom message
 
 def create_vehicle_cmd(gear=0, brake=0, pedal=0, steering=0, state=""):
     """
@@ -19,7 +19,7 @@ class ControlTestPublisher(Node):
     def __init__(self):
         super().__init__('control_test_publisher')
 
-        self.publisher_ = self.create_publisher(VehicleControl, 'control', 10)
+        self.publisher_ = self.create_publisher(VehicleControl, '/control', 10)
         
         #===================================================================================#
         # DEFINE THE TEST SEQUENCE HERE !!!: (gear, brake, pedal, steering, duration_seconds)
