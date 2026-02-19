@@ -22,14 +22,11 @@ Create a new ros_ws
 ```bash
 # Clone this repo into a new workspace:
 mkdir -p ~/nift_ws && cd $_
-git clone -b task/reorganize-ws https://github.com/XAct1HP/NiFTRepoWinter2026.git
+git clone https://github.com/XAct1HP/NiFTRepoWinter2026.git
 mv NiFTRepoWinter2026 src
 
 # Build with bootstrap.sh
 ./src/bootstrap.sh
-
-# Edit .env and set MCITY_OCTANE_KEY
-nano src/nift_gnss_beacon/.env
 
 # Source
 source /opt/ros/humble/setup.bash
@@ -45,7 +42,7 @@ ros2 run nift_control can_node
 ros2 run nift_control planner_node
 ```
 
-### Running GNSS Localization (!!need to confirm)
+### Running GNSS Localization
 Ensure you have a **.env** file located in the **nift_gnss_beacon** directory containing your **MCITY_OCTANE_KEY**.
 ```bash
 ros2 run nift_gnss_beacon beacon_node

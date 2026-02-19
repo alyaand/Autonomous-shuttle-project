@@ -37,7 +37,22 @@ source /opt/ros/humble/setup.bash
 # Run colcon from the workspace root (one level above src)
 colcon build --symlink-install --cmake-args -DPYTHON_EXECUTABLE=/usr/bin/python3
 
-echo "[4/5] Done build."
+echo "[4/5] Env file setup:"
+TARGET_ENV="$REPO_ROOT/nift_gnss_beacon/.env"
+EXAMPLE_ENV="$REPO_ROOT/nift_gnss_beacon/.env_example"
+
+if [ ! -f "$TARGET_ENV" ]; then
+  echo "  .env not found. Creating a fresh .env from .env_example for you..."
+  cp "$EXAMPLE_ENV" "$TARGET_ENV"
+  # Open in the system's default editor, or fallback to nano
+  ${EDITOR:-nano} "$TARGET_ENV"
+
+  echo "  Environment file updated!"
+else
+  echo "  .env already exists. Skipping creation to preserve your current settings."
+fi
+
+echo "[5/5] Done build."
 echo "Next (every new terminal):"
 # This detects if YOU are using zsh or bash and gives you the right copy-paste
 if [[ "$SHELL" == *"zsh"* ]]; then
@@ -46,20 +61,4 @@ if [[ "$SHELL" == *"zsh"* ]]; then
 else
     echo "  source /opt/ros/humble/setup.bash"
     echo "  source $WS_ROOT/install/setup.bash"
-fi
-
-echo "[5/5] Env file setup:"
-TARGET_ENV="$REPO_ROOT/nift_gnss_beacon/.env"
-
-if [ ! -f "$TARGET_ENV" ]; then
-  echo "  .env.example not found. Creating a fresh .env for you..."
-  cat <<EOF > "$TARGET_ENV"
-MCITY_OCTANE_KEY=
-MCITY_OCTANE_SERVER=https://octane.um.city
-MCITY_OCTANE_NAMESPACE=/octane
-MCITY_BEACON_ID=
-EOF
-  echo "  Created $TARGET_ENV. Please open it and add your MCITY_OCTANE_KEY."
-else
-  echo "  .env already exists, skipping."
 fi
