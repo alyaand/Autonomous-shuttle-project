@@ -41,6 +41,7 @@ To start the CAN mapping and planner nodes, use these commands in separate termi
 ros2 run nift_control can_node
 ros2 run nift_control planner_node
 ```
+*Note:* run `ros2 run nift_control can_node 1` for manual testing mode
 
 ### Running GNSS Localization
 Ensure you have a **.env** file located in the **nift_gnss_beacon** directory containing your **MCITY_OCTANE_KEY**.

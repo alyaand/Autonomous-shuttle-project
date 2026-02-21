@@ -4,6 +4,7 @@ from rclpy.node import Node
 from can_msgs.msg import Frame   # from the can_msgs package
 from nift_msgs.msg import VehicleControl
 
+import sys
 from typing import List, Tuple
 from enum import IntEnum
 import numpy as np
@@ -44,9 +45,9 @@ def compute_steering(steering_angle: int) -> tuple:
     low_byte  = val & 0xFF
     return (low_byte, high_byte)
 
-class StaticCanPublisher(Node):
+class CanNode(Node):
     def __init__(self):
-        super().__init__('static_can_publisher')
+        super().__init__('CanNode')
 
         # Subscribe to topic "control"
         self.subscription_pos = self.create_subscription(VehicleControl, '/control', self.control_callback, 10)
@@ -139,29 +140,32 @@ class StaticCanPublisher(Node):
 
 def main(args=None):
     rclpy.init(args=args)
-    node = StaticCanPublisher()
-    # print("\n--- CAN Controller Node ---")        # For computer testing mode
-    # print("Press 'q' to quit\n")
+    node = CanNode()
 
-    try:
-        while rclpy.ok():
-            # try:
-            #     user_input = input(">> ").strip().lower()
-            # except EOFError:
-            #     break
+    if len(sys.argv)==2 and sys.argv[1] == "1":
+        # For computer testing mode
+        print("\n--- CAN Controller Manual Node ---")        
+        print("Press 'q' to quit\n")
+        try:
+            while rclpy.ok():
+                try:
+                    user_input = input(">> ").strip().lower()
+                except EOFError:
+                    break
 
-            # if user_input == 'q':
-            #     node.get_logger().info("Shutting down...")
-            #     break
-            
-            # node.publish_frame_manual(user_input)
-            rclpy.spin_once(node, timeout_sec=0)
+                if user_input == 'q':
+                    node.get_logger().info("Shutting down...")
+                    break
+                
+                node.publish_frame_manual(user_input)
+                rclpy.spin_once(node, timeout_sec=0)
+        except KeyboardInterrupt:
+            pass
+    else:
+        rclpy.spin(node)
 
-    except KeyboardInterrupt:
-        pass
-    finally:
-        node.destroy_node()
-        rclpy.shutdown()
+    node.destroy_node()
+    rclpy.shutdown()
 
 if __name__ == '__main__':
     main()
