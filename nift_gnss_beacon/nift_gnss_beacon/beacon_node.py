@@ -168,7 +168,7 @@ class BeaconNode(Node):
         # NavSatFix
         fix = NavSatFix()
         fix.header.stamp = iso8601_to_ros_time(self, latest.get("ts"))
-        fix.header.frame_id = "gps"
+        fix.header.frame_id = "gnss_link"   # Match the frame in tf2
 
         fix.latitude = float(lat)
         fix.longitude = float(lon)

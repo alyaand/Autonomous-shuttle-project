@@ -11,12 +11,15 @@ def generate_launch_description():
         ),
 
         # 2. Static Broadcaster (Shuttle -> LiDAR)
-        # Arguments: x y z yaw pitch roll parent_frame child_frame
         Node(
             package='tf2_ros',
             executable='static_transform_publisher',
             name='static_tf_pub_lidar',
-            arguments=['1.5', '0.0', '2.0', '0.0', '0.0', '0.0', 'base_link', 'lidar_link']
+            arguments=[
+                '--x', '1.5', '--y', '0.0', '--z', '2.0',
+                '--yaw', '0.0', '--pitch', '0.0', '--roll', '0.0',
+                '--frame-id', 'base_link', '--child-frame-id', 'lidar_link'
+            ]
         ),
 
         # 3. Static Broadcaster (Shuttle -> GNSS)
@@ -24,6 +27,10 @@ def generate_launch_description():
             package='tf2_ros',
             executable='static_transform_publisher',
             name='static_tf_pub_gnss',
-            arguments=['-0.5', '0.0', '2.5', '0.0', '0.0', '0.0', 'base_link', 'gnss_link']
+            arguments=[
+                '--x', '-0.5', '--y', '0.0', '--z', '2.5',
+                '--yaw', '0.0', '--pitch', '0.0', '--roll', '0.0',
+                '--frame-id', 'base_link', '--child-frame-id', 'gnss_link'
+            ]
         )
     ])

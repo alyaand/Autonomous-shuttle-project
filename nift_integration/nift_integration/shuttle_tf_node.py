@@ -2,29 +2,43 @@ import math
 import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import TransformStamped
+from sensor_msgs.msg import NavSatFix
 from tf2_ros import TransformBroadcaster
+
+# Import the coordinate converter from your control package
+from nift_control.utils import get_local_coords
 
 class ShuttleDynamicBroadcaster(Node):
     def __init__(self):
         super().__init__('shuttle_dynamic_broadcaster')
         self.tf_broadcaster = TransformBroadcaster(self)
         
-        # 10Hz timer. Eventually, we will replace this with a GNSS topic subscriber callback
-        self.timer = self.create_timer(0.1, self.broadcast_timer_callback)
+        # Subscribe to the GNSS topic
+        self.sub_fix = self.create_subscription(NavSatFix, '/gnss/fix', self.gps_fix_callback,
+                                                rclpy.qos.qos_profile_sensor_data)
 
-    def broadcast_timer_callback(self):
+    def gps_fix_callback(self, msg: NavSatFix):
+        """
+        Triggered every time a new GNSS fix arrives. Converts coordinates 
+        and immediately publishes the new TF.
+        """
+        # Convert Earth coordinates to local X/Y in meters
+        x, y = get_local_coords(msg.latitude, msg.longitude)
+        
         t = TransformStamped()
         
-        t.header.stamp = self.get_clock().now().to_msg()
-        t.header.frame_id = 'map'        # Currently no odom frame
+        # Keep the TF tree synchronized with the exact sensor timestamp
+        t.header.stamp = msg.header.stamp
+        t.header.frame_id = 'map'        
         t.child_frame_id = 'base_link'   
         
         # --- TRANSLATION ---
-        t.transform.translation.x = 0.0  
-        t.transform.translation.y = 0.0  
-        t.transform.translation.z = 0.0  
+        t.transform.translation.x = float(x)
+        t.transform.translation.y = float(y)
+        t.transform.translation.z = float(msg.altitude) if not math.isnan(msg.altitude) else 0.0  
 
         # --- ROTATION ---
+        # Assuming yaw is 0.0 for now.
         yaw = 0.0 
         
         t.transform.rotation.x = 0.0
