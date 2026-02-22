@@ -8,13 +8,17 @@ This repository contains the core software stack for the NiFT autonomous shuttle
 * **nift_msgs**: Custom ROS 2 message definitions used across the platform.
 * **nift_gnss_beacon**: ROS 2 node for processing Mcity OCTANE beacon data.
 * **ros2_socketcan**: Driver for CAN-to-ROS communication.
-
+* **nift_integration**: Central hub for coordinate frames (tf2) and system-wide integration
 
 ## 🛠️ Setup and Installation
 
 ### 1. Prerequisites
 * **OS**: Ubuntu 22.04
 * **ROS 2**: Humble (installed at `/opt/ros/humble`)
+* **CAN Dependency**: 
+```bash
+sudo apt update && sudo apt install ros-${ROS_DISTRO}-can-msgs
+```
 
 
 ### 2. Build the Workspace (Teammates)
@@ -38,8 +42,15 @@ source install/setup.bash
 ### Running Vehicle Control
 To start the CAN mapping and planner nodes, use these commands in separate terminals:
 ```bash
+# Terminal 1: CAN interface
+sudo ip link set can0 up type can bitrate 500000            # Bring up Linux CAN interface
+ros2 launch ros2_socketcan socket_can_bridge.launch.xml     # ROS2-CAN Bridge
+
+# Terminal 2: CAN node
 ros2 run nift_control can_node
-ros2 run nift_control planner_node
+
+# Terminal 3: Planner node
+ros2 run nift_control planner_node      # The planner node has not publish to /control topic yet
 ```
 *Note:* run `ros2 run nift_control can_node 1` for manual testing mode
 
@@ -48,11 +59,17 @@ Ensure you have a **.env** file located in the **nift_gnss_beacon** directory co
 ```bash
 ros2 run nift_gnss_beacon beacon_node
 ```
+### Running Integration
+Here's a testing launch file that sets up the transformation (tf2):
+```bash
+ros2 launch nift_integration shuttle_tf.launch.py
+```
+
 
 ## 📝 Maintenance
 This workspace follows a standardized structure to prevent path errors and unbound variable issues.
 * **Branching**: Please use **feature/**, **bugfix/**, or **task/** prefixes for new branches. (Gemini suggestion here 🤖🤖🤖🤖)
-* **Development**: Since we use symlink-install, changes to Python scripts take effect immediately without needing a rebuild.
+* **Development**: Since we use --symlink-install, changes to Python scripts take effect immediately without needing a rebuild.
 
 ## 🎯 Git Commit Conventions
 
