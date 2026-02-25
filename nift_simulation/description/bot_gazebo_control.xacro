@@ -2,6 +2,7 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
     <gazebo>
+        <!-- the bridge that allows ROS to send velocity commands (cmd_vel) to Gazebo to actually make your robot drive around in the simulation -->
         <plugin name='diff_drive' filename='libgazebo_ros_diff_drive.so'>
     
     

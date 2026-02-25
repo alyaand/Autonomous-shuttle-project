@@ -17,7 +17,7 @@ def generate_launch_description():
     use_sim_time = LaunchConfiguration('use_sim_time')
 
     # Process the URDF file
-    pkg_path = os.path.join(get_package_share_directory('my_bot'))
+    pkg_path = os.path.join(get_package_share_directory('nift_simulation'))
     xacro_file = os.path.join(pkg_path,'description','vehicle.urdf.xacro')
     robot_description_config = xacro.process_file(xacro_file)
     

@@ -17,8 +17,8 @@
   <link name="chassis">
       <visual> 
         <geometry>
-          <mesh filename="package://my_bot/meshes/NIFT_QB_2p0p0_7Apr2025.stl" scale="1.0 1.0 1.0"/>
-          <uri> model:$(find my_bot)/meshes/NIFT_QB_2p0p0_7Apr2025.stl"</uri>
+          <mesh filename="package://nift_simulation/meshes/NIFT_QB_2p0p0_7Apr2025.stl" scale="1.0 1.0 1.0"/>
+          <!-- <uri> model:$(find nift_simulation)/meshes/NIFT_QB_2p0p0_7Apr2025.stl"</uri> -->
         </geometry>
         <origin xyz="0 0 -0.9525" rpy="-${pi/2} 0 0"/>
         <material name="white"/>
@@ -150,7 +150,7 @@
             <origin xyz="0 0 0" rpy="0 0 0"/>
         </xacro:inertial_cylinder>
     </link>
-    <gazebo reference="right_back_wheel">
+    <gazebo reference="right_front_wheel">
         <material>Gazebo/Blue</material>
     </gazebo>
 

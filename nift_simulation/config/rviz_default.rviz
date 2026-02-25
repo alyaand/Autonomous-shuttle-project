@@ -1,4 +1,5 @@
-Panels:
+# Panel Section: layout of the UI panels docked around the edge of RViz window
+Panels: 
   - Class: rviz_common/Displays
     Help Height: 138
     Name: Displays
@@ -28,8 +29,11 @@ Panels:
     Name: Time
     SyncMode: 0
     SyncSource: ""
+
+# Visualization Manager: defines everything in the 3D viewport
 Visualization Manager:
   Class: ""
+  # Displays: visual plugins you've added to see your data
   Displays:
     - Alpha: 0.5
       Cell Size: 1
@@ -166,11 +170,15 @@ Visualization Manager:
       Use rainbow: true
       Value: true
   Enabled: true
+
+  # Rules for the 3D scene
   Global Options:
     Background Color: 48; 48; 48
     Fixed Frame: base_link
     Frame Rate: 30
   Name: root
+
+  # Toolbar across the top of the RViz window
   Tools:
     - Class: rviz_default_plugins/Interact
       Hide Inactive Objects: true
@@ -208,6 +216,8 @@ Visualization Manager:
     Current:
       Class: rviz_default_plugins/TF
   Value: true
+
+  # Views: saves your exact camera angle in the 3D space
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
@@ -231,6 +241,7 @@ Visualization Manager:
       Value: Orbit (rviz)
       Yaw: 5.538569927215576
     Saved: ~
+# Window Geometry: operating system window itself
 Window Geometry:
   Displays:
     collapsed: false

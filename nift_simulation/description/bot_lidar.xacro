@@ -1,12 +1,14 @@
 <?xml version="1.0"?>
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" >
 
+    <!-- creates a fixed joint named laser_joint -->
     <joint name="laser_joint" type="fixed">
         <parent link="chassis"/>
         <child link="laser_frame"/>
         <origin xyz="0.1 0 0.175" rpy="0 0 0"/>
     </joint>
 
+    <!-- defines what the lidar actually looks and feels like -->
     <link name="laser_frame">
         <visual>
             <geometry>
@@ -24,6 +26,9 @@
         </xacro:inertial_cylinder>
     </link>
 
+    <!-- tells the sensor to take 360 samples in a full circle (-3.14 to 3.14 radians), 
+    check distances between 0.3 meters and 12 meters, 
+    and publish that data to the ROS topic /scan. -->
     <gazebo reference="laser_frame">
         <material>Gazebo/Black</material>
 

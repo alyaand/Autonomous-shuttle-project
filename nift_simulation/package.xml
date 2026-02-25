@@ -22,7 +22,7 @@
         <build_type>ament_cmake</build_type>
         <gazebo_ros 
             gazebo_plugin_path="${prefix}/lib"
-            gazebo_model_path="${prefix}/meshes/NIFT_QB_2p0p0_7Apr2025.stl"/>
+            gazebo_model_path="${prefix}/.."/>
   </export>
 
 </package>
