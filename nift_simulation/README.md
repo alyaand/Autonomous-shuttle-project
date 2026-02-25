@@ -1,7 +1,33 @@
-## Robot Package Template
+# NiFT Simulation Package
 
-This is a GitHub template. You can make your own copy by clicking the green "Use this template" button.
+This package provides the simulation environment and robot description for the NiFT autonomous depot shuttle platform. It utilizes Xacro for modular URDF modeling, Gazebo for physics simulation, and Python-based launch scripts for system orchestration.
 
-It is recommended that you keep the repo/package name the same, but if you do change it, ensure you do a "Find all" using your IDE (or the built-in GitHub IDE by hitting the `.` key) and rename all instances of `my_bot` to whatever your project's name is.
+## Package Structure
 
-Note that each directory currently has at least one file in it to ensure that git tracks the files (and, consequently, that a fresh clone has direcctories present for CMake to find). These example files can be removed if required (and the directories can be removed if `CMakeLists.txt` is adjusted accordingly).
+* **config/**: RViz visualization settings and default YAML parameters.
+* **description/**: Xacro files for the robot core, Lidar sensors, and Gazebo controller plugins.
+* **launch/**: Scripts for starting the simulation and the robot state publisher.
+* **meshes/**: 3D FBX models for the NiFT shuttle visual representation.
+* **worlds/**: Gazebo environment files, including the empty world setup.
+
+## Prerequisites
+
+Before running the commands below, ensure you have built the workspace using colcon and sourced your environment variables:
+```bash
+colcon build --symlink-install
+source install/setup.bash
+```
+
+## Usage
+
+### Launching the Full Simulation
+To fire up the Gazebo environment and spawn the shuttle model:
+```bash
+ros2 launch nift_simulation launch_sim.launch.py
+```
+
+### Visualizing the Robot State
+To broadcast the transform tree (TF) and visualize the model in RViz without physics:
+```bash
+ros2 launch nift_simulation rsp.launch.py
+```
