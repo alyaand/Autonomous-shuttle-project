@@ -1,0 +1,38 @@
+<!--
+Copyright (C) 2025 [Your Name]
+This file is part of the NIFT_QB_2p0p0 project.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+-->
+
+/**:
+  ros__parameters:
+    # Geometric Parameters
+    wheel_radius: 0.228           # [m]
+    wheel_width: 0.213            # [m]
+    wheel_base: 2.082             # [m]
+    wheel_tread: 0.73533          # [m]
+    front_overhang: 0.4830572     # [m]
+    rear_overhang: 0.48977042     # [m]
+    vehicle_height: 1.905         # [m]
+    vehicle_length: 3.055         # [m]
+    vehicle_width: 1.588          # [m]
+    
+    # Kinematic and Dynamic Parameters
+    max_steering_angle: 0.2618    # [rad], equivalent to ±15 degrees
+    max_vehicle_speed: 4.91744    # [m/s]
+    max_acceleration: 0.8         # [m/s²]
+    max_deceleration: 7.0         # [m/s²]
+    vehicle_mass: 500.0           # [kg]
+    cog_height: 0.658             # [m], center of gravity height

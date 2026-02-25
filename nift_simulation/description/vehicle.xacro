@@ -1,0 +1,175 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="NIFT_QB_2p0p0">
+  
+  <xacro:include filename="colors.xacro" />
+  <xacro:include filename="inertial_macros.xacro" />
+  <xacro:include filename="gazebo_control.xacro" />
+  
+  <link name="base_link">
+  </link>
+
+  <joint name="chassis_joint" type="fixed">
+        <parent link="base_link"/>
+        <child link="chassis"/>
+        <origin xyz="0.1 0 0"/>
+  </joint>
+
+  <link name="chassis">
+      <visual> 
+        <geometry>
+          <mesh filename="package://my_bot/meshes/NIFT_QB_2p0p0_7Apr2025.stl" scale="1.0 1.0 1.0"/>
+          <uri> model:$(find my_bot)/meshes/NIFT_QB_2p0p0_7Apr2025.stl"</uri>
+        </geometry>
+        <origin xyz="0 0 -0.9525" rpy="-${pi/2} 0 0"/>
+        <material name="white"/>
+      </visual>
+
+      <collision>
+        <geometry>
+          <!--<box size="3.055 1.588 1.905"/>!-->
+          <box size="3.055 1.588 1.705"/>
+        </geometry>
+        <origin xyz="0 0 0.1"/>
+      </collision>
+
+      <xacro:inertial_box mass="500" x="3.055" y="1.588" z="1.905">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_box>
+
+      <gazebo reference="chassis">
+        <material>Gazebo/White</material>
+      </gazebo>
+
+  </link>
+
+  <!-- LEFT BACK WHEEL -->
+    <joint name="left_back_wheel_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="left_back_wheel"/>
+        <origin xyz="-0.94 0.49 -0.72" rpy="-${pi/2} 0 0"/>
+        <axis xyz="0 0 1"/>
+    </joint>
+
+    <link name="left_back_wheel">
+        <visual>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+            <material name="blue"/>
+        </visual>
+        <collision>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+        </collision>
+        <xacro:inertial_cylinder mass="10" length="0.213" radius="0.228">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:inertial_cylinder>
+    </link>
+    <gazebo reference="left_back_wheel">
+        <material>Gazebo/Blue</material>
+    </gazebo>
+
+    <!-- RIGHT BACK WHEEL -->
+    <joint name="right_back_wheel_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="right_back_wheel"/>
+        <origin xyz="-0.94 -0.49 -0.72" rpy="-${pi/2} 0 0"/>
+        <axis xyz="0 0 -1"/>
+    </joint>
+
+    <link name="right_back_wheel">
+        <visual>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+            <material name="blue"/>
+        </visual>
+        <collision>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+        </collision>
+        <xacro:inertial_cylinder mass="10" length="0.213" radius="0.228">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:inertial_cylinder>
+    </link>
+    <gazebo reference="right_back_wheel">
+        <material>Gazebo/Blue</material>
+    </gazebo>
+
+    <!-- LEFT FRONT WHEEL -->
+    <joint name="left_front_wheel_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="left_front_wheel"/>
+        <origin xyz="1.14 0.45 -0.72" rpy="-${pi/2} 0 0"/>
+        <axis xyz="0 0 1"/>
+    </joint>
+
+    <link name="left_front_wheel">
+        <visual>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+            <material name="blue"/>
+        </visual>
+        <collision>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+        </collision>
+        <xacro:inertial_cylinder mass="10" length="0.213" radius="0.228">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:inertial_cylinder>
+    </link>
+    <gazebo reference="left_front_wheel">
+        <material>Gazebo/Blue</material>
+    </gazebo>
+
+    <!-- RIGHT FRONT WHEEL -->
+    <joint name="right_front_wheel_joint" type="continuous">
+        <parent link="base_link"/>
+        <child link="right_front_wheel"/>
+        <origin xyz="1.14 -0.45 -0.72" rpy="-${pi/2} 0 0"/>
+        <axis xyz="0 0 -1"/>
+    </joint>
+
+    <link name="right_front_wheel">
+        <visual>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+            <material name="blue"/>
+        </visual>
+        <collision>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+        </collision>
+        <xacro:inertial_cylinder mass="10" length="0.213" radius="0.228">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:inertial_cylinder>
+    </link>
+    <gazebo reference="right_back_wheel">
+        <material>Gazebo/Blue</material>
+    </gazebo>
+
+</robot>
+
+<!--
+Copyright (C) 2025 [Your Name]
+This file is part of the NIFT_QB_2p0p0 project.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+-->
