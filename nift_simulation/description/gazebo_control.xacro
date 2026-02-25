@@ -16,7 +16,7 @@
             <left_joint>left_back_wheel_joint</left_joint>
             <right_joint>right_front_wheel_joint</right_joint>
             <right_joint>right_back_wheel_joint</right_joint>
-            <wheel_separation>0.94</wheel_separation>
+            <wheel_separation>0.73533</wheel_separation>
             <wheel_diameter>0.456</wheel_diameter>
     
 
