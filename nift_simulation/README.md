@@ -6,8 +6,14 @@ This package provides the simulation environment and robot description for the N
 
 * **config/**: RViz visualization settings and default YAML parameters.
 * **description/**: Xacro files for the robot core, Lidar sensors, and Gazebo controller plugins.
+    - ~~Reference files (tutorial): `robot.urdf.xacro`, `robot_core.xacro`, `bot_lidar.xacro`, `bot_gazebo_control.xacro`~~ (Ignored them)
+    - Shuttle files: `vehicle.urdf.xacro`, `vehicle.xacro`, `lidar.xacro`, `gazebo_control.xacro`
+    - Utility files: `inertial_macros.xacro`, `colors.xacro`, `vehicle_info.param.yaml`
 * **launch/**: Scripts for starting the simulation and the robot state publisher.
-* **meshes/**: 3D FBX models for the NiFT shuttle visual representation.
+    - ~~Reference file: `rsp.launch.py`~~
+    - Shuttle files: `launch_sim.launch.py`, `shuttle.launch.py`
+
+* **meshes/**: 3D FBX & STL models for the NiFT shuttle visual representation.
 * **worlds/**: Gazebo environment files, including the empty world setup.
 
 ## Prerequisites
@@ -29,5 +35,5 @@ ros2 launch nift_simulation launch_sim.launch.py
 ### Visualizing the Robot State
 To broadcast the transform tree (TF) and visualize the model in RViz without physics:
 ```bash
-ros2 launch nift_simulation rsp.launch.py
+ros2 launch nift_simulation shuttle.launch.py
 ```
