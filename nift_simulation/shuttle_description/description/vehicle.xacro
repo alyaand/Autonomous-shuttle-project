@@ -1,0 +1,203 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="NIFT_QB_2p0p0">
+  
+    <!-- Include the inertial values from the following -->
+    <xacro:include filename="colors.xacro" />
+    <xacro:include filename="inertial_macros.xacro" />
+
+    <!-- Constants for robot dimensions -->
+    <xacro:property name="chassis_visual_z_offset" value="-0.9525" />
+    <xacro:property name="x_base_to_front" value="1.04" />
+    <xacro:property name="x_base_to_rear" value="-1.04" />
+    <xacro:property name="y_base_to_left_wheel" value="0.474165" />
+    <xacro:property name="y_base_to_right_wheel" value="-0.474165" />
+    <xacro:property name="z_base_to_wheel" value="-0.72" />
+    <xacro:property name="max_steer_angle_central" value="0.2618" />
+    
+    <link name="base_footprint"/>
+
+    <joint name="base_footprint_joint" type="fixed">
+        <parent link="base_footprint"/>
+        <child link="base_link"/>
+        <origin xyz="0 0 0.9525" rpy="0 0 0"/>
+    </joint>
+
+    <link name="base_link">
+    </link>
+
+    <joint name="chassis_joint" type="fixed">
+        <parent link="base_link"/>
+        <child link="chassis"/>
+        <origin xyz="0 0 0"/>
+    </joint>
+    <link name="chassis">
+        <visual> 
+            <geometry>
+            <mesh filename="file://$(find shuttle_description)/meshes/NIFT_QB_2p0p0_7Apr2025.stl" scale="1.0 1.0 1.0"/>
+            </geometry>
+            <origin xyz="0 0 ${chassis_visual_z_offset}" rpy="-${pi/2} 0 0"/>
+            <material name="white"/>
+        </visual>
+        <collision>
+            <geometry>
+                <box size="3.055 1.588 1.355"/>
+            </geometry>
+            <origin xyz="0 0 0.20"/> 
+        </collision>
+        <xacro:inertial_box mass="500" x="3.055" y="1.588" z="1.905">
+            <origin xyz="0 0 -0.2945" rpy="0 0 0"/>
+        </xacro:inertial_box>
+        <gazebo reference="chassis">
+            <material>Gazebo/White</material>
+        </gazebo>
+    </link>
+
+    <!-- ================================================ -->
+    <!-- LEFT BACK WHEEL -->
+    <joint name="left_back_wheel_joint" type="continuous">
+        <parent link="chassis"/>
+        <child link="left_back_wheel"/>
+        <origin xyz="${x_base_to_rear} ${y_base_to_left_wheel} ${z_base_to_wheel}" rpy="-${pi/2} 0 0"/>
+        <axis xyz="0 0 1"/>
+        <dynamics damping="0.2" friction="0.5"/> 
+        <limit effort="200.0" velocity="25.0"/>
+    </joint>
+    <link name="left_back_wheel">
+        <visual>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+            <material name="blue"/>
+        </visual>
+        <collision>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+        </collision>
+        <xacro:inertial_cylinder mass="10" length="0.213" radius="0.228">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:inertial_cylinder>
+    </link>
+    <gazebo reference="left_back_wheel">
+        <material>Gazebo/Blue</material>
+    </gazebo>
+    <xacro:gazebo_friction reference="left_back_wheel"/>
+
+    <!-- ================================================ -->
+    <!-- RIGHT BACK WHEEL -->
+    <joint name="right_back_wheel_joint" type="continuous">
+        <parent link="chassis"/>
+        <child link="right_back_wheel"/>
+        <origin xyz="${x_base_to_rear} ${y_base_to_right_wheel} ${z_base_to_wheel}" rpy="-${pi/2} 0 0"/>
+        <axis xyz="0 0 1"/>
+        <dynamics damping="0.2" friction="0.5"/> 
+        <limit effort="200.0" velocity="25.0"/>
+        <mimic joint="left_back_wheel_joint" multiplier="1.0" offset="0.0"/>
+    </joint>
+    <link name="right_back_wheel">
+        <visual>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+            <material name="blue"/>
+        </visual>
+        <collision>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+        </collision>
+        <xacro:inertial_cylinder mass="10" length="0.213" radius="0.228">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:inertial_cylinder>
+    </link>
+    <gazebo reference="right_back_wheel">
+        <material>Gazebo/Blue</material>
+    </gazebo>
+    <xacro:gazebo_friction reference="right_back_wheel"/>
+
+    <!-- ================================================ -->
+    <!-- LEFT STEERING LINK -->
+    <link name="front_left_steering_link">
+        <xacro:virtual/>
+        <xacro:inertial_steering_link/>
+    </link>
+    <joint name="front_left_steering_joint" type="revolute">
+        <parent link="chassis"/>
+        <child link="front_left_steering_link"/> 
+        <origin xyz="${x_base_to_front} ${y_base_to_left_wheel} ${z_base_to_wheel}" rpy="${pi/2} 0 0" />
+        <axis   xyz="0 1 0" />
+        <limit  lower="-${max_steer_angle_central}"  upper="${max_steer_angle_central}"  effort="50.0"  velocity="5" />
+        <dynamics damping="0.2"/>
+    </joint>
+
+    <!-- LEFT FRONT WHEEL -->
+    <joint name="left_front_wheel_joint" type="continuous">
+        <parent link="front_left_steering_link"/>
+        <child link="left_front_wheel"/>
+        <origin xyz="0 0 0" rpy="0 0 0" />
+        <axis   xyz="0 0 1" />
+    </joint>
+    <link name="left_front_wheel">
+        <visual>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+            <material name="blue"/>
+        </visual>
+        <collision>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+        </collision>
+        <xacro:inertial_cylinder mass="10" length="0.213" radius="0.228">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:inertial_cylinder>
+    </link>
+    <gazebo reference="left_front_wheel">
+        <material>Gazebo/Blue</material>
+    </gazebo>
+
+    <!-- ================================================ -->
+    <!-- RIGHT STEERING LINK -->
+    <link name="front_right_steering_link">
+        <xacro:virtual/>
+        <xacro:inertial_steering_link/>
+    </link>
+    <joint name="front_right_steering_joint" type="revolute">
+        <parent link="chassis"/>
+        <child link="front_right_steering_link"/> 
+        <origin xyz="${x_base_to_front} ${y_base_to_right_wheel} ${z_base_to_wheel}" rpy="${pi/2} 0 0" />
+        <axis   xyz="0 1 0" />
+        <limit  lower="-${max_steer_angle_central}"  upper="${max_steer_angle_central}"  effort="50.0"  velocity="5" />
+        <dynamics damping="0.2"/>
+        <mimic joint="front_left_steering_joint" multiplier="1.0" offset="0.0"/>
+    </joint>
+
+    <!-- RIGHT FRONT WHEEL -->
+    <joint name="right_front_wheel_joint" type="continuous">
+        <parent link="front_right_steering_link"/>
+        <child link="right_front_wheel"/>
+        <origin xyz="0 0 0" rpy="0 0 0" />
+        <axis   xyz="0 0 -1" />
+    </joint>
+    <link name="right_front_wheel">
+        <visual>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+            <material name="blue"/>
+        </visual>
+        <collision>
+            <geometry>
+                <cylinder length="0.213" radius="0.228" />
+            </geometry>
+        </collision>
+        <xacro:inertial_cylinder mass="10" length="0.213" radius="0.228">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:inertial_cylinder>
+    </link>
+    <gazebo reference="right_front_wheel">
+        <material>Gazebo/Blue</material>
+    </gazebo>
+
+</robot>

@@ -1,39 +1,44 @@
-# NiFT Simulation Package
+# NiFT Shuttle ROS 2 Simulation
+## Overview
+A high-fidelity ROS 2 simulation for the NiFT autonomous shuttle. This repository contains the URDF descriptions, Gazebo physics configurations, and control parameters to simulate a custom 500kg vehicle chassis. To handle the vehicle's Ackermann steering geometry, the simulation utilizes a `tricycle_controller` coupled with URDF joint mimics to accurately mirror physical steering and traction dynamics.
 
-This package provides the simulation environment and robot description for the NiFT autonomous depot shuttle platform. It utilizes Xacro for modular URDF modeling, Gazebo for physics simulation, and Python-based launch scripts for system orchestration.
+## Repository Structure
+This workspace is divided into two primary packages:
 
-## Package Structure
+- `shuttle_description`: Contains the visual, collision, and inertial properties of the vehicle. Includes the Xacro macros, meshes (STL/FBX), and RViz configurations.
 
-* **config/**: RViz visualization settings and default YAML parameters.
-* **description/**: Xacro files for the robot core, Lidar sensors, and Gazebo controller plugins.
-    - ~~Reference files (tutorial): `robot.urdf.xacro`, `robot_core.xacro`, `bot_lidar.xacro`, `bot_gazebo_control.xacro`~~ (Ignored them)
-    - Shuttle files: `vehicle.urdf.xacro`, `vehicle.xacro`, `lidar.xacro`, `gazebo_control.xacro`
-    - Utility files: `inertial_macros.xacro`, `colors.xacro`, `vehicle_info.param.yaml`
-* **launch/**: Scripts for starting the simulation and the robot state publisher.
-    - ~~Reference file: `rsp.launch.py`~~
-    - Shuttle files: `launch_sim.launch.py`, `shuttle.launch.py`
+- `shuttle_gazebo`: Houses the Gazebo simulation environments, physics parameters, and the main launch files to spawn the robot into the physics engine.
 
-* **meshes/**: 3D FBX & STL models for the NiFT shuttle visual representation.
-* **worlds/**: Gazebo environment files, including the empty world setup.
+## Core Dependencies
+This project relies on standard ROS 2 control and Gazebo packages. Core dependencies include:
 
-## Prerequisites
+- `gazebo_ros2_control`
+- `tricycle_controller`
+- `joint_state_broadcaster`
+- `robot_state_publisher`
+- `xacro` & `rviz2`
 
-Before running the commands below, ensure you have built the workspace using colcon and sourced your environment variables:
+One can use `rosdep` to automatically install all required dependencies listed in the package.xml files:
 ```bash
-colcon build --symlink-install
-source install/setup.bash
+rosdep update
+rosdep install --from-paths src --ignore-src -r -y
 ```
 
 ## Usage
-
-### Launching the Full Simulation
-To fire up the Gazebo environment and spawn the shuttle model:
+1. **Launch the Gazebo Simulation**
+To launch the empty Gazebo world, load the ros2_control parameters, and spawn the NiFT shuttle with active physics:
 ```bash
-ros2 launch nift_simulation launch_sim.launch.py
+ros2 launch shuttle_gazebo launch_sim.launch.py
 ```
 
-### Visualizing the Robot State
-To broadcast the transform tree (TF) and visualize the model in RViz without physics:
+2. **Drive the Shuttle (Teleop)**
+Once the simulation is running and the `ackermann_like_controller` is active, you can drive the vehicle using your keyboard. Open a new terminal, source the workspace, and run:
 ```bash
-ros2 launch nift_simulation shuttle.launch.py
+ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args --remap cmd_vel:=/ackermann_like_controller/cmd_vel
+```
+
+3. **Visualize in RViz Only (No Physics)**
+If you only want to inspect the URDF, check tf trees, or verify joint mimics without spinning up the Gazebo physics engine, run:
+```bash
+ros2 launch shuttle_description robot_view.launch.py
 ```

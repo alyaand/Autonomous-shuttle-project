@@ -35,4 +35,4 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
     max_acceleration: 0.8         # [m/s²]
     max_deceleration: 7.0         # [m/s²]
     vehicle_mass: 500.0           # [kg]
-    cog_height: 0.658             # [m], center of gravity height
+    cog_height: 0.658            # [m], center of gravity height

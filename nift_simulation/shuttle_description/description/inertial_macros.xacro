@@ -36,5 +36,37 @@
         </inertial>
     </xacro:macro>
 
+    <xacro:macro name="inertial_steering_link">
+        <inertial>
+        <origin xyz="0 0 0" rpy="0 0 0" />
+        <mass value="5.0" />
+        <inertia 
+            ixx="0.05" ixy="0" ixz="0"
+            iyy="0.05" iyz="0" izz="0.05" />
+        </inertial>
+    </xacro:macro>
 
+    <!-- friction also here -->
+     <xacro:macro name="gazebo_friction" params="reference">
+        <gazebo reference="${reference}">
+        <mu1 value="1.0"/>
+        <mu2 value="0.5"/>
+        <kp value="10000000.0" />
+        <kd value="1.0" />
+        <fdir1 value="1 0 0"/>
+        </gazebo>
+    </xacro:macro>
+
+    <!-- steering link stuff -->
+    <xacro:macro name="virtual">
+        <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/> 
+        <geometry>
+            <cylinder length="0.01" radius="0.01"/>
+        </geometry>
+        <material name="invisible">
+            <color rgba="0.0 0.0 0.0 0.0"/>
+        </material>
+        </visual>
+    </xacro:macro>
 </robot>
