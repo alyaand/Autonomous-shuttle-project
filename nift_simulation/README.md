@@ -1,6 +1,7 @@
 # NiFT Shuttle ROS 2 Simulation
 ## Overview
-A high-fidelity ROS 2 simulation for the NiFT autonomous shuttle. This repository contains the URDF descriptions, Gazebo physics configurations, and control parameters to simulate a custom 500kg vehicle chassis. To handle the vehicle's Ackermann steering geometry, the simulation utilizes a `tricycle_controller` coupled with URDF joint mimics to accurately mirror physical steering and traction dynamics.
+A high-fidelity ROS 2 simulation for the NiFT autonomous shuttle. This folder contains the URDF descriptions, Gazebo physics configurations, and control parameters to simulate a custom 500kg vehicle chassis. To handle the vehicle's **Ackermann steering** geometry, the simulation utilizes a `tricycle_controller` coupled with URDF joint mimics to accurately mirror physical steering and traction dynamics.$\\$
+![Ackermann_steering_diagram](doc/ackermann_steering.jpg)
 
 ## Repository Structure
 This workspace is divided into two primary packages:
@@ -10,7 +11,7 @@ This workspace is divided into two primary packages:
 - `shuttle_gazebo`: Houses the Gazebo simulation environments, physics parameters, and the main launch files to spawn the robot into the physics engine.
 
 ## Core Dependencies
-This project relies on standard ROS 2 control and Gazebo packages. Core dependencies include:
+This simulation relies on standard ROS 2 control and Gazebo packages. Core dependencies include:
 
 - `gazebo_ros2_control`
 - `tricycle_controller`
@@ -30,6 +31,7 @@ To launch the empty Gazebo world, load the ros2_control parameters, and spawn th
 ```bash
 ros2 launch shuttle_gazebo launch_sim.launch.py
 ```
+![demo_gazebo](doc/demo_gazebo.png)
 
 2. **Drive the Shuttle (Teleop)**
 Once the simulation is running and the `ackermann_like_controller` is active, you can drive the vehicle using your keyboard. Open a new terminal, source the workspace, and run:
@@ -42,3 +44,4 @@ If you only want to inspect the URDF, check tf trees, or verify joint mimics wit
 ```bash
 ros2 launch shuttle_description robot_view.launch.py
 ```
+![demo_rviz](doc/demo_rviz.png)
