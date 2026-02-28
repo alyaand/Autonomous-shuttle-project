@@ -4,6 +4,7 @@
     <xacro:include filename="vehicle.xacro" />
     <xacro:include filename="lidar.xacro" />
     <xacro:include filename="gps.xacro" />
+    <xacro:include filename="imu.xacro" />
     <xacro:include filename="ros2_control.xacro" />
 
 </robot>
