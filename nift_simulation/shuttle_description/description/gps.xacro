@@ -14,15 +14,6 @@
                 <geometry><cylinder radius="0.035" length="0.04"/></geometry>
                 <material name="black"/>
             </visual>
-            <visual>
-                <origin xyz="0 0 0.045" rpy="0 0 0"/>
-                <geometry><cylinder radius="0.032" length="0.01"/></geometry>
-                <material name="blue_glow"><color rgba="0.0 0.5 1.0 0.8"/></material>
-            </visual>
-            <collision>
-                <origin xyz="0 0 0.025" rpy="0 0 0"/>
-                <geometry><cylinder radius="0.035" length="0.05"/></geometry>
-            </collision>
             <xacro:inertial_cylinder mass="0.15" length="0.05" radius="0.035">
                 <origin xyz="0 0 0.025" rpy="0 0 0"/>
             </xacro:inertial_cylinder>

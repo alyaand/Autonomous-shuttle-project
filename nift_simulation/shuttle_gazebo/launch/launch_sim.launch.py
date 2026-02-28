@@ -78,8 +78,16 @@ def generate_launch_description():
         executable='rviz2',
         arguments=[
             '-d',
-            os.path.join(shuttle_description_path, 'rviz/robot_view.rviz'),
+            os.path.join(shuttle_description_path, 'rviz/navigation.rviz'),
         ],
+        output='screen',
+        parameters=[{'use_sim_time': use_sim_time_config}]
+    )
+
+    waypoint_visualizer = Node(
+        package='shuttle_gazebo',
+        executable='waypoint_visualizer.py',
+        name='waypoint_visualizer',
         output='screen',
         parameters=[{'use_sim_time': use_sim_time_config}]
     )
@@ -102,4 +110,5 @@ def generate_launch_description():
         rviz,
         node_robot_state_publisher,
         spawn_entity,
+        waypoint_visualizer,
     ])

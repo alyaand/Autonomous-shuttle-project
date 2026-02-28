@@ -11,6 +11,7 @@ colcon build --packages-select nift_control     # If building specific packages 
 source install/setup.bash   # or .zsh
 
 # Dependencies (Should be defined in package.xml for rosdep to locate)
+rosdep update
 rosdep install -i --from-path src --rosdistro humble -y
 
 # Clean up (Run if some weird build errors appear)
