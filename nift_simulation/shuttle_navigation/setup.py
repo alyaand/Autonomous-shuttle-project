@@ -24,7 +24,6 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'waypoint_visualizer = shuttle_navigation.waypoint_visualizer:main',
             'waypoint_follower = shuttle_navigation.waypoint_follower:main',
         ],
     },

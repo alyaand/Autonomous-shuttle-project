@@ -49,7 +49,7 @@ def generate_launch_description():
 
     # Pointing to the rviz file you had in your config folder
     rviz_config_file = PathJoinSubstitution(
-        [FindPackageShare("shuttle_description"), "rviz", "navigation.rviz"]
+        [FindPackageShare("shuttle_description"), "rviz", "robot_view.rviz"]
     )
 
     joint_state_publisher_node = Node(
