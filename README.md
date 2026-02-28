@@ -4,11 +4,11 @@ This repository contains the core software stack for the NiFT autonomous shuttle
 
 ## 📂 Repository Structure
 
-* **nift_control**: Core Python nodes for vehicle logic (CAN interface, Path Planning).
-* **nift_msgs**: Custom ROS 2 message definitions used across the platform.
-* **nift_gnss_beacon**: ROS 2 node for processing Mcity OCTANE beacon data.
-* **ros2_socketcan**: Driver for CAN-to-ROS communication.
-* **nift_integration**: Central hub for coordinate frames (tf2) and system-wide integration
+* [**nift_control**](./nift_control/): Core Python nodes for vehicle logic (CAN interface, Path Planning).
+* [**nift_msgs**](./nift_msgs/): Custom ROS 2 message definitions used across the platform.
+* [**nift_gnss_beacon**](./nift_gnss_beacon/): ROS 2 node for processing Mcity OCTANE beacon data.
+* [**ros2_socketcan**](./ros2_socketcan/): Driver for CAN-to-ROS communication.
+* [**nift_integration**](./nift_integration/): Central hub for coordinate frames (tf2) and system-wide integration
 
 ## 🛠️ Setup and Installation
 
