@@ -11,17 +11,14 @@ class WaypointVisualizer(Node):
         
         # Waypoints [x, y, yaw]
         self.waypoints = [
-            [2.0, 0.0, 0.0],    # Straight start
-            [4.0, 0.0, 0.0],    # Extend straight for stability
-            [5.5, 0.5, 0.4],    # Gentle start to turn
-            [6.5, 1.5, 0.8],    # Mid-turn
-            [7.0, 3.0, 1.57],   # Facing North
-            [7.0, 5.0, 1.57],   # Straight North
-            [6.0, 6.5, 2.3],    # Gentle left turn
-            [3.0, 7.0, 3.14],   # Facing West
-            [0.0, 7.0, 3.14],   # Straight West
-            [-1.5, 5.0, 4.0],   # Sweeping turn back home
-            [0.0, 0.0, 0.0]     # Home
+            # Straight away
+            [0.0, 0.0], [10.0, 0.0], [20.0, 0.0], 
+            # Large 10m radius turn (Center at 20, 10)
+            [27.07, 2.93], [30.0, 10.0], [27.07, 17.07], 
+            # Straight back
+            [20.0, 20.0], [10.0, 20.0], [0.0, 20.0], 
+            # Turn back to start (Center at 0, 10)
+            [-7.07, 17.07], [-10.0, 10.0], [-7.07, 2.93], [0.0, 0.0]
         ]
         self.timer = self.create_timer(1.0, self.publish_markers)
 

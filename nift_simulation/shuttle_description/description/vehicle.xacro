@@ -7,8 +7,8 @@
 
     <!-- Constants for robot dimensions -->
     <xacro:property name="chassis_visual_z_offset" value="-0.9525" />
-    <xacro:property name="x_base_to_front" value="1.04" />
-    <xacro:property name="x_base_to_rear" value="-1.04" />
+    <xacro:property name="x_base_to_front" value="1.041" />
+    <xacro:property name="x_base_to_rear" value="-1.041" />
     <xacro:property name="y_base_to_left_wheel" value="0.474165" />
     <xacro:property name="y_base_to_right_wheel" value="-0.474165" />
     <xacro:property name="z_base_to_wheel" value="-0.72" />
