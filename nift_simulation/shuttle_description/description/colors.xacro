@@ -17,4 +17,7 @@
         <color rgba="0 0 0 1"/>
     </material>
 
+    <material name="dark_grey">
+        <color rgba="0.1 0.1 0.1 1.0"/>
+    </material>
 </robot>

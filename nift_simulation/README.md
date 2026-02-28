@@ -45,3 +45,7 @@ If you only want to inspect the URDF, check tf trees, or verify joint mimics wit
 ros2 launch shuttle_description robot_view.launch.py
 ```
 ![demo_rviz](doc/demo_rviz.png)
+
+## References
+
+The code base is inspired from this repo: [hunter_robot](https://github.com/LCAS/hunter_robot)
