@@ -9,7 +9,7 @@ The shuttle utilizes an **Ackermann steering** geometry. In this simulation, thi
 - **Meshes**: High-fidelity CAD models (STL/FBX) of the NIFT QB 2.0 platform.
 
 <p align="center">
-  <img src="../doc/ackermann_steering.jpg" alt="Ackermann_steering_diagram">
+  <img src="../__doc/ackermann_steering.jpg" alt="Ackermann_steering_diagram">
 </p>
 
 ## 📂 Directory Structure

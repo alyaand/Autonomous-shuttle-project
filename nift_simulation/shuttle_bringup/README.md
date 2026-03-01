@@ -21,9 +21,17 @@ The package utilizes the `robot_localization` package to run two Extended Kalman
 
 ## System Integration
 This package is intended to be the primary entry point for "real-world" or "full-stack" testing. It ensures that all coordinate transforms ($TF$) are correctly broadcasted so that the shuttle_navigation nodes can interpret lidar and waypoint data in the correct frame.
-<p align="center">
-  <img src="../doc/tf2_frame.svg" alt="tf2_diagram">
-</p>
+
+<div align="center">
+  <div style="background-color: white; 
+              padding: 20px; 
+              display: inline-block; 
+              width: 1500px; 
+              border: 1px solid #ddd; 
+              border-radius: 8px;">
+    <img src="../__doc/tf2_frame.svg" style="width: 100%; height: auto;">
+  </div>
+</div>
 
 ## 📡 Future Sensors
 Future updates will include lidar filtering and processing nodes in this package to assist with obstacle detection and potentially SLAM-based localization.

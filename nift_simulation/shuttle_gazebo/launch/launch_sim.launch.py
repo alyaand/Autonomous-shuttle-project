@@ -20,6 +20,7 @@ def generate_launch_description():
     use_sim_time_config = LaunchConfiguration('use_sim_time')
 
     gazebo_params_file = os.path.join(get_package_share_directory("shuttle_gazebo"), 'config', 'gazebo_params.yaml')
+    waypoint_file = os.path.join(get_package_share_directory('shuttle_navigation'), 'config', 'waypoints.yaml')
 
 
     # Start Gazebo
@@ -89,7 +90,10 @@ def generate_launch_description():
         executable='waypoint_visualizer.py',
         name='waypoint_visualizer',
         output='screen',
-        parameters=[{'use_sim_time': use_sim_time_config}]
+        parameters=[
+            {'use_sim_time': use_sim_time_config},
+            waypoint_file
+        ]
     )
 
     return LaunchDescription([

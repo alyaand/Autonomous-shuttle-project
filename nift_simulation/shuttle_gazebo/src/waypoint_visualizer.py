@@ -9,23 +9,16 @@ class WaypointVisualizer(Node):
         super().__init__('waypoint_visualizer')
         self.publisher = self.create_publisher(MarkerArray, 'navigation_waypoints', 10)
         
-        # Waypoints [x, y, yaw]
-        self.waypoints = [
-            # Straight away
-            [0.0, 0.0], [10.0, 0.0], [20.0, 0.0], 
-            # Large 10m radius turn (Center at 20, 10)
-            [27.07, 2.93], [30.0, 10.0], [27.07, 17.07], 
-            # Straight back
-            [20.0, 20.0], [10.0, 20.0], [0.0, 20.0], 
-            # Turn back to start (Center at 0, 10)
-            [-7.07, 17.07], [-10.0, 10.0], [-7.07, 2.93], [0.0, 0.0]
-        ]
+        # Waypoints
+        self.declare_parameter('waypoints', [0.0, 0.0])
+        waypoints_flat = self.get_parameter('waypoints').value
+        self.waypoints = [waypoints_flat[i:i + 2] for i in range(0, len(waypoints_flat), 2)]
         self.timer = self.create_timer(1.0, self.publish_markers)
 
     def publish_markers(self):
         marker_array = MarkerArray()
         
-        # 1. Sphere Markers for points
+        # Sphere Markers for points
         for i, wp in enumerate(self.waypoints):
             marker = Marker()
             marker.header.frame_id = "odom"
@@ -44,7 +37,7 @@ class WaypointVisualizer(Node):
             marker.color.g = 1.0 # Green dots
             marker_array.markers.append(marker)
 
-        # 2. Line Strip to show the path
+        # Line Strip to show the path
         line_strip = Marker()
         line_strip.header.frame_id = "odom"
         line_strip.header.stamp = self.get_clock().now().to_msg()
