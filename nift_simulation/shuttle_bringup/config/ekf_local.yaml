@@ -1,0 +1,33 @@
+### ekf_local.yaml
+ekf_filter_node_odom:
+  ros__parameters:
+    use_sim_time: true
+    frequency: 30.0
+    sensor_timeout: 0.1
+    two_d_mode: true  # Set to true if your robot only moves on a flat floor
+    
+    # Frames: These usually stay as defaults
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_link
+    world_frame: odom # For local fusion, the world is the 'odom' frame
+
+    # 1. Wheel Odometry (from your Ackermann controller)
+    odom0: /ackermann_like_controller/odom
+    # Configuration matrix: [x, y, z, roll, pitch, yaw, vx, vy, vz, vroll, vpitch, vyaw, ax, ay, az]
+    odom0_config: [true,  true,  false, 
+                   false, false, true, 
+                   true,  true,  false, 
+                   false, false, true, 
+                   false, false, false]
+
+    # 2. IMU (from your /imu/imu_plugin)
+    imu0: /imu/data
+    imu0_config: [false, false, false, 
+                  false, false, true, 
+                  false, false, false, 
+                  false, false, true, 
+                  true,  true,  false]
+    imu0_differential: false
+    imu0_relative: true
+    imu0_remove_gravitational_acceleration: true
