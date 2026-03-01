@@ -16,8 +16,7 @@ def generate_launch_description():
         name='waypoint_follower_node',
         output='screen',
         parameters=[
-            config_path,                  
-            {'algo_type': 'pure_pursuit'} 
+            config_path,
         ]
     )
 

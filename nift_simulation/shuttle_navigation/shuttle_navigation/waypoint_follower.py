@@ -11,13 +11,14 @@ from .navigation_utils import NavAlgos
 NAV_GOAL_TOLERANCE = 1.0        # [m]
 NAV_PURE_PURSUIT_LD_MIN = 4.0   # [m]
 NAV_PURE_PURSUIT_LD_MAX = 8.0   # [m]
+NAV_BASE_SPEED = 3.5            # [m/s]
+NAV_CTE_TOLERANCE = 1.5         # [m]
 
 class WaypointFollower(Node):
     def __init__(self):
         super().__init__('waypoint_follower')
         
         # Declare parameter with default value
-        self.declare_parameter('algo_type', 'pure_pursuit')
         self.declare_parameter('waypoints', [0.0, 0.0])
         
         # Publishers and Subscribers
@@ -39,7 +40,6 @@ class WaypointFollower(Node):
         self.curr_yaw = 0.0
         self.curr_vel = 0.0
         
-        self.goal_tolerance = NAV_GOAL_TOLERANCE
         self.timer = self.create_timer(0.1, self.control_loop)
 
     def odom_callback(self, msg):
@@ -54,8 +54,8 @@ class WaypointFollower(Node):
         if self.current_wp_idx+1 >= len(self.waypoints) - 1:
             last_wp = self.waypoints[-1]
             dist_final = math.sqrt((last_wp[0]-self.curr_x)**2 + (last_wp[1]-self.curr_y)**2)
-            if dist_final < self.goal_tolerance:
-                self.stop_robot()
+            if dist_final < NAV_GOAL_TOLERANCE:
+                self._stop_robot()
                 self.get_logger().info("Arrived at Final Destination.")
                 self.timer.cancel()
                 return
@@ -65,29 +65,22 @@ class WaypointFollower(Node):
         self.curr_y_rear = self.curr_y - (NavAlgos.SHUTTLE_WHEELBASE / 2.0) * math.sin(self.curr_yaw)
         
         # Define Adaptive Lookahead (ld)
-        speed_ratio = np.clip(abs(self.curr_vel) / 2.5, 0.0, 1.0)
+        speed_ratio = np.clip(abs(self.curr_vel) / NAV_BASE_SPEED, 0.0, 1.0)
         ld = NAV_PURE_PURSUIT_LD_MIN + (NAV_PURE_PURSUIT_LD_MAX - NAV_PURE_PURSUIT_LD_MIN) * speed_ratio
 
         # Get Interpolated Target Point and CTE, and publish the Target point on RViz
-        tx, ty, cte = self.get_lookahead_point(ld)
+        tx, ty, cte = self._get_lookahead_point(ld)
         self.publish_marker(tx, ty)
 
-        # Run corresponding navigation algorithm
-        algo = self.get_parameter('algo_type').get_parameter_value().string_value
-        if algo == 'pure_pursuit':
-            steering_angle = NavAlgos.pure_pursuit(
-                self.curr_x_rear, self.curr_y_rear,     # Use rear here
-                self.curr_yaw, tx, ty, ld
-            )
-        else:
-            steering_angle = NavAlgos.simple_goto(
-                self.curr_x, self.curr_y, 
-                self.curr_yaw, tx, ty
-            )
+        # Run pure pursuit navigation algorithm
+        steering_angle = NavAlgos.pure_pursuit(
+            self.curr_x_rear, self.curr_y_rear,     # Use rear here
+            self.curr_yaw, tx, ty, ld
+        )
 
         # Implement Speed Control
-        base_speed = 2.5
-        speed_factor = np.clip(1.0 - (cte / 1.5), 0.2, 1.0)
+        base_speed = NAV_BASE_SPEED
+        speed_factor = np.clip(1.0 - (cte / NAV_CTE_TOLERANCE), 0.5, 1.0)
         steer_limit_factor = 1.0 - (abs(steering_angle) / NavAlgos.SHUTTLE_MAX_STEERING_ANGLE) * 0.4    # Further slow down if steering is sharp to prevent "skidding" in sim
         target_speed = np.clip(base_speed * speed_factor * steer_limit_factor, 1.0, NavAlgos.SHUTTLE_MAX_SPEED)
 
@@ -100,12 +93,8 @@ class WaypointFollower(Node):
         self.cmd_pub.publish(msg)
         
         self.get_logger().info(f'v: {target_speed:.2f} | Ld: {ld:.2f} | CTE: {cte:.2f} | next_WP: {self.current_wp_idx+1}')
-
-    def stop_robot(self):
-        msg = Twist()
-        self.cmd_pub.publish(msg)
         
-    def get_lookahead_point(self, lookahead_dist):
+    def _get_lookahead_point(self, lookahead_dist):
         """
         Finds the point on the path that is 'lookahead_dist' away from (curr_x, curr_y).
         Returns: (target_x, target_y, cross_track_error)
@@ -158,6 +147,10 @@ class WaypointFollower(Node):
             return target[0], target[1], cte
 
         return best_point[0], best_point[1], cte
+    
+    def _stop_robot(self):
+        msg = Twist()
+        self.cmd_pub.publish(msg)
     
     #=============== VISUALIZATION =====================#
     def publish_marker(self, x, y):
