@@ -43,9 +43,7 @@ ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args --remap cmd_vel:
 
 ## Result
 <p align="center">
-  <video src="/nift_simulation/doc/sim.webm" width="800" controls autoplay loop muted>
-    <p>Your browser does not support the video tag. Here is a <a href="/nift_simulation/doc/sim.webm">link to the video</a> instead.</p>
-  </video>
+  <img src="/nift_simulation/doc/simulation_preview.gif" alt="ROS2 Simulation Demo" width="100%">
 </p>
 
 ## References
