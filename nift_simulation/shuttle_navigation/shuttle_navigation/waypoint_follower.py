@@ -3,6 +3,9 @@ from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from visualization_msgs.msg import Marker
+from tf2_ros import TransformException
+from tf2_ros.buffer import Buffer
+from tf2_ros.transform_listener import TransformListener
 import math
 import numpy as np
 from .navigation_utils import NavAlgos
@@ -14,22 +17,25 @@ NAV_PURE_PURSUIT_LD_MAX = 8.0   # [m]
 NAV_BASE_SPEED = 3.5            # [m/s]
 NAV_CTE_TOLERANCE = 1.5         # [m]
 
-class WaypointFollower(Node):
+class WaypointFollowerGlobal(Node):
     def __init__(self):
-        super().__init__('waypoint_follower')
+        super().__init__('waypoint_follower_global')
         
         # Declare parameter with default value
         self.declare_parameter('waypoints', [0.0, 0.0])
+
+        # TF Setup
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
         
         # Publishers and Subscribers
-        self.odom_sub = self.create_subscription(Odometry, '/odometry/local', self.odom_callback, 10)
+        self.odom_sub = self.create_subscription(Odometry, '/odometry/global', self.velocity_callback, 10)
         self.cmd_pub = self.create_publisher(Twist, '/ackermann_like_controller/cmd_vel', 10)
         self.marker_pub = self.create_publisher(Marker, '/waypoint_target_marker', 10)
         
         # Setting waypoints
         waypoints_flat = self.get_parameter('waypoints').value
         self.waypoints = [waypoints_flat[i:i + 2] for i in range(0, len(waypoints_flat), 2)]
-        self.get_logger().info(f"Loaded {len(self.waypoints)} waypoints from YAML")
 
         # Variables for control loop
         self.current_wp_idx = 0
@@ -42,14 +48,36 @@ class WaypointFollower(Node):
         
         self.timer = self.create_timer(0.1, self.control_loop)
 
-    def odom_callback(self, msg):
-        self.curr_x = msg.pose.pose.position.x
-        self.curr_y = msg.pose.pose.position.y
-        q = msg.pose.pose.orientation
-        self.curr_yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
-        self.curr_vel = msg.twist.twist.linear.x     
+    def velocity_callback(self, msg):
+        # We only care about the speed for the adaptive lookahead calculation
+        self.curr_vel = msg.twist.twist.linear.x 
+
+    def get_robot_pose(self):
+        """
+        Look up the current position of the robot in the MAP frame.
+        This automatically handles the GPS + Odom fusion.
+        """
+        try:
+            # Look up transform from 'map' to 'base_link'
+            now = rclpy.time.Time()
+            trans = self.tf_buffer.lookup_transform('map', 'base_link', now)
+            
+            self.curr_x = trans.transform.translation.x
+            self.curr_y = trans.transform.translation.y
+            
+            # Convert Quaternion to Yaw
+            q = trans.transform.rotation
+            self.curr_yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+            return True
+        except TransformException as ex:
+            self.get_logger().info(f'Could not transform map to base_link: {ex}')
+            return False    
 
     def control_loop(self):
+        # Update pose from TF instead of Odom topic
+        if not self.get_robot_pose():
+            return
+        
         # Check: if the next waypoint is the last one
         if self.current_wp_idx+1 >= len(self.waypoints) - 1:
             last_wp = self.waypoints[-1]
@@ -155,7 +183,7 @@ class WaypointFollower(Node):
     #=============== VISUALIZATION =====================#
     def publish_marker(self, x, y):
         marker = Marker()
-        marker.header.frame_id, marker.type = "odom", Marker.SPHERE
+        marker.header.frame_id, marker.type = "map", Marker.SPHERE
         marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = x, y, 0.5
         marker.scale.x = marker.scale.y = marker.scale.z = 0.6
         marker.color.a, marker.color.r = 1.0, 1.0 
@@ -163,6 +191,6 @@ class WaypointFollower(Node):
 
 def main():
     rclpy.init()
-    node = WaypointFollower()
+    node = WaypointFollowerGlobal()
     rclpy.spin(node)
     rclpy.shutdown()

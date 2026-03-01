@@ -9,31 +9,29 @@ A high-fidelity ROS 2 simulation for the NiFT autonomous shuttle. This folder co
 - [shuttle_navigation](./shuttle_navigation/)
 
 ## Usage
-1. **Visualize in RViz**
+
+**Simulation**<br>
+- Start the simulation with the localization stack (Both RViz and Gazebo should be launched as well):
+  ```bash
+  ros2 launch shuttle_gazebo launch_sim_with_lc.launch.py
+  ```
+<p align="center">
+  <img src="__doc/demo_rviz.png" alt="ROS2 RViz" width="35%">
+  <img src="__doc/demo_gazebo.png" alt="ROS2 Gazebo" width="35%">
+</p>
+
+- Run the Pure Pursuit follower:
+  ```bash
+  ros2 launch shuttle_navigation navigation.launch.py
+  ```
+
+**Testing Purpose**<br>
+Ignore the commands here, just for testing:
 ```bash
 ros2 launch shuttle_description robot_view.launch.py
 ```
-![demo_rviz](__doc/demo_rviz.png)
-
-2. **Launch both Gazebo Simulation & RViz**
-```bash
-ros2 launch shuttle_gazebo launch_sim.launch.py
-```
-To start the simulation with the localization stack:
-```bash
-ros2 launch shuttle_gazebo launch_sim_with_lc.launch.py
-```
-![demo_gazebo](__doc/demo_gazebo.png)
-
-3. **Drive the Shuttle (Teleop; used for testing)**
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args --remap cmd_vel:=/ackermann_like_controller/cmd_vel
-```
-
-4. **Run the Follower**
-Default: Pure Pursuit
-```bash
-ros2 launch shuttle_navigation navigation.launch.py
 ```
 
 ## Result

@@ -21,7 +21,7 @@ class WaypointVisualizer(Node):
         # Sphere Markers for points
         for i, wp in enumerate(self.waypoints):
             marker = Marker()
-            marker.header.frame_id = "odom"
+            marker.header.frame_id = "map"
             marker.header.stamp = self.get_clock().now().to_msg()
             marker.ns = "waypoint_nodes"
             marker.id = i
@@ -39,7 +39,7 @@ class WaypointVisualizer(Node):
 
         # Line Strip to show the path
         line_strip = Marker()
-        line_strip.header.frame_id = "odom"
+        line_strip.header.frame_id = "map"
         line_strip.header.stamp = self.get_clock().now().to_msg()
         line_strip.ns = "waypoint_path"
         line_strip.id = 100

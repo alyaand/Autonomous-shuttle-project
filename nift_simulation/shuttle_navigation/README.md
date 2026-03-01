@@ -6,7 +6,7 @@ This package contains the high-level autonomy logic for the NiFT shuttle. It tra
 The core of this package is the `waypoint_follower` node. Unlike basic point-to-point drivers, this implementation uses **interpolated lookahead** and **adaptive speed scaling** to ensure smooth path tracking even at higher velocities.
 
 ## 📂 Key Components
-* **`waypoint_follower.py`**: The main control loop. It subscribes to `/odometry/local`, tracks progress through a predefined list of waypoints, and publishes `Twist` messages to the vehicle controller `/ackermann_like_controller/cmd_vel`.
+* **`waypoint_follower.py`**: The main control loop. It subscribes to `/odometry/global` (the `map` frame), tracks progress through a predefined list of waypoints, and publishes `Twist` messages to the vehicle controller `/ackermann_like_controller/cmd_vel`.
   - **Rear-Axle Kinematics**: Pure Pursuit calculations are anchored to the rear axle for higher accuracy.
   - **Adaptive Lookahead**: Dynamically adjusts $L_{ld}$ between 4.0m and 8.0m based on current velocity.
   - **Speed Control**: Automatically scales linear velocity based on Cross-Track Error (CTE) and steering angle severity.
