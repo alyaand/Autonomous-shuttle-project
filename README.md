@@ -4,11 +4,11 @@ This repository contains the core software stack for the NiFT autonomous shuttle
 
 ## 📂 Repository Structure
 
-* **nift_control**: Core Python nodes for vehicle logic (CAN interface, Path Planning).
-* **nift_msgs**: Custom ROS 2 message definitions used across the platform.
-* **nift_gnss_beacon**: ROS 2 node for processing Mcity OCTANE beacon data.
-* **ros2_socketcan**: Driver for CAN-to-ROS communication.
-* **nift_integration**: Central hub for coordinate frames (tf2) and system-wide integration
+* [**nift_control**](./nift_control/): Core Python nodes for vehicle logic (CAN interface, Path Planning).
+* [**nift_msgs**](./nift_msgs/): Custom ROS 2 message definitions used across the platform.
+* [**nift_gnss_beacon**](./nift_gnss_beacon/): ROS 2 node for processing Mcity OCTANE beacon data.
+* [**ros2_socketcan**](./ros2_socketcan/): Driver for CAN-to-ROS communication.
+* [**nift_integration**](./nift_integration/): Central hub for coordinate frames (tf2) and system-wide integration
 
 ## 🛠️ Setup and Installation
 
@@ -17,7 +17,9 @@ This repository contains the core software stack for the NiFT autonomous shuttle
 * **ROS 2**: Humble (installed at `/opt/ros/humble`)
 * **CAN Dependency**: 
 ```bash
-sudo apt update && sudo apt install ros-${ROS_DISTRO}-can-msgs
+sudo apt update
+sudo apt install ros-${ROS_DISTRO}-can-msgs         # CAN
+sudo apt install ros-${ROS_DISTRO}-gazebo-ros-pkgs  # Gazebo
 ```
 
 
@@ -45,10 +47,12 @@ To start the CAN mapping and planner nodes, use these commands in separate termi
 # Terminal 1: CAN interface
 sudo ip link set can0 up type can bitrate 500000            # Bring up Linux CAN interface
 ros2 launch ros2_socketcan socket_can_bridge.launch.xml     # ROS2-CAN Bridge
-
+```
+```bash
 # Terminal 2: CAN node
 ros2 run nift_control can_node
-
+```
+```bash
 # Terminal 3: Planner node
 ros2 run nift_control planner_node      # The planner node has not publish to /control topic yet
 ```

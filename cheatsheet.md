@@ -11,10 +11,14 @@ colcon build --packages-select nift_control     # If building specific packages 
 source install/setup.bash   # or .zsh
 
 # Dependencies (Should be defined in package.xml for rosdep to locate)
+rosdep update
 rosdep install -i --from-path src --rosdistro humble -y
 
 # Clean up (Run if some weird build errors appear)
 rm -rf build/ install/ log/
+
+# Making package
+ros2 pkg create --build-type ament_python my_robot_controller --dependencies rclpy std_msgs
 ```
 
 **Run Node:**
@@ -36,7 +40,8 @@ ros2 run nift_gnss_beacon gps_simulator
 # Format
 ros2 topic list     # See all active topics
 ros2 topic echo [topic_name]
-rqt_graph           # Cool visual map
+rqt_graph           # Cool visual map for topics & nodes
+ros2 run tf2_tools view_frames  # generate tf2 tree as pdf
 
 # Current topics
 ros2 topic echo /control
