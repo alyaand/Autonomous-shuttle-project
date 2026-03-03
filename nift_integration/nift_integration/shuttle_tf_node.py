@@ -5,8 +5,10 @@ from geometry_msgs.msg import TransformStamped
 from sensor_msgs.msg import NavSatFix
 from tf2_ros import TransformBroadcaster
 
-# Import the coordinate converter from your control package
-from nift_control.utils import get_local_coords
+# --- COORDINATE CONSTANTS ---
+ORIGIN_LAT = 42.29892  # Latitude in degrees    (Grabbed from GMap, need to reset)
+ORIGIN_LON = -83.69943 # Longitude in degrees
+EARTH_RADIUS = 6378137.0 # WGS84 Radius in meters
 
 class ShuttleDynamicBroadcaster(Node):
     def __init__(self):
@@ -23,7 +25,10 @@ class ShuttleDynamicBroadcaster(Node):
         and immediately publishes the new TF.
         """
         # Convert Earth coordinates to local X/Y in meters
-        x, y = get_local_coords(msg.latitude, msg.longitude)
+        lat_rad, lon_rad = math.radians(msg.latitude), math.radians(msg.longitude)
+        ref_lat_rad, ref_lon_rad = math.radians(ORIGIN_LAT), math.radians(ORIGIN_LON)
+        x = (lon_rad - ref_lon_rad) * EARTH_RADIUS * math.cos(ref_lat_rad)
+        y = (lat_rad - ref_lat_rad) * EARTH_RADIUS
         
         t = TransformStamped()
         
@@ -39,6 +44,7 @@ class ShuttleDynamicBroadcaster(Node):
 
         # --- ROTATION ---
         # Assuming yaw is 0.0 for now.
+        # TODO: figure out how to deal with this
         yaw = 0.0 
         
         t.transform.rotation.x = 0.0
