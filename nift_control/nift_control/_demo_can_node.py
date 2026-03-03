@@ -1,43 +1,45 @@
 import rclpy
 from rclpy.node import Node
 import time
-from nift_msgs.msg import VehicleControl  # Your custom message
+from geometry_msgs.msg import TwistStamped
 
-def create_vehicle_cmd(gear=0, brake=0, pedal=0, steering=0, state=""):
+def create_vehicle_cmd(speed=0.0, steering=0.0, state=""):
     """
     Helper to quickly generate a VehicleControl message.
+    Set state='estop' for estop
     """
-    msg = VehicleControl()
+    msg = TwistStamped()
     msg.header.frame_id = state 
-    msg.gear = gear
-    msg.brake_raw = brake
-    msg.pedal_raw = pedal
-    msg.steering_deg = steering
+    msg.twist.linear.x = speed
+    msg.twist.angular.z = steering
+
     return msg
 
 class ControlTestPublisher(Node):
     def __init__(self):
         super().__init__('control_test_publisher')
 
-        self.publisher_ = self.create_publisher(VehicleControl, '/control', 10)
+        self.publisher_ = self.create_publisher(TwistStamped, '/control', 10)
         
         #===================================================================================#
-        # DEFINE THE TEST SEQUENCE HERE !!!: (gear, brake, pedal, steering, duration_seconds)
+        # DEFINE THE TEST SEQUENCE HERE !!!: (speed, steering, duration_seconds)
         self.mission = [
-            (VehicleControl.GEAR_FORWARD, 0, 50, 0, 2.0),   # Slow crawl forward
-            (VehicleControl.GEAR_NEUTRAL, 255, 0, 0, 1.5),  # Stop & Wait
-            (VehicleControl.GEAR_FORWARD, 0, 100, -5, 2.0), # Faster with slight left turn
-            (VehicleControl.GEAR_NEUTRAL, 255, 0, 0, 1.0),  # Final Stop
+            (2.0, 0.0, 3.0),   # Slow crawl forward
+            (0.0, 0.0, 2.5),   # Stop & Wait
+            (1.0, -5.0, 4.0),  # Faster with slight left turn
+            (0.0, 0.0, 2.5),   # Stop & Wait
+            (-2.0, 0.0, 2.5),  # Go backward
+            (0.0, 0.0, 2.5)    # Final Stop
         ]
         #===================================================================================#
 
     def run_mission(self):
         self.get_logger().info("Starting Test Mission...")
         
-        for gear, brake, pedal, steering, duration in self.mission:
-            msg = create_vehicle_cmd(gear, brake, pedal, steering, "MISSION")
+        for speed, steering, duration in self.mission:
+            msg = create_vehicle_cmd(speed, steering, "MISSION")
             self.publisher_.publish(msg)
-            self.get_logger().info(f"Published: Gear={gear}, Brake={brake}, Pedal={pedal}, Steer={steering} for {duration}s")
+            self.get_logger().info(f"Published: Speed={speed}, Steer={steering} for {duration}s")
             # Pause the loop to simulate the duration
             time.sleep(duration)
 

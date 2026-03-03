@@ -20,7 +20,7 @@ class PlannerNode(Node):
         # self.sub_obs = self.create_subscription(PolygonArray, '/obstacles', self.obstacle_callback, 10)
 
         # Publisher (Message type not sure yet)
-        self.publisher_plan = self.create_publisher(Path, '/plan', 10)
+        self.publisher_plan = self.create_publisher(TwistStamped, '/control', 10)
 
         # --- TF2 SETUP ---
         # The buffer stores the last few seconds of TF data.

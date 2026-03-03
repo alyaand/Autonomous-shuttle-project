@@ -2,7 +2,7 @@
 import rclpy
 from rclpy.node import Node
 from can_msgs.msg import Frame   # from the can_msgs package
-from nift_msgs.msg import VehicleControl
+from geometry_msgs.msg import TwistStamped
 
 import sys
 from typing import List, Tuple
@@ -50,18 +50,17 @@ class CanNode(Node):
         super().__init__('CanNode')
 
         # Subscribe to topic "control"
-        self.subscription_pos = self.create_subscription(VehicleControl, '/control', self.control_callback, 10)
+        self.subscription_pos = self.create_subscription(TwistStamped, '/control', self.control_callback, 10)
         # Publish CAN frames on topic "to_can_bus"
         self.pub = self.create_publisher(Frame, 'to_can_bus', 10)
         self.get_logger().info('static CAN publisher is ready')
 
-    def set_estop(self, msg: Frame, enable: bool=True) -> str:
+    def set_estop(self, msg: Frame, enable: bool=True):
         """
         Setting a CAN frame to Estop.
 
         :param msg: can_msgs/msg/Frame
         :param enable: A boolean for enabling estop (default True).
-        :return: String 'estop' indicating the state.
         """
         msg.id = CAN_ID_ESTOP                             
         msg.data[0] = enable
@@ -69,7 +68,7 @@ class CanNode(Node):
         msg.header.frame_id = 'estop'
     
     def set_command(self, msg: Frame, state:str, gear: Gear, brake: int, 
-                    pedal: int, steering_angle:int) -> str:
+                    pedal: int, steering_angle:int):
         """
         Setting a CAN frame with vehicle movement commands.
 
@@ -79,13 +78,37 @@ class CanNode(Node):
         :param brake: Brake percentage (integer 0 ~ 255).
         :param pedal: Pedal percentage (integer 0 ~ 255).
         :param steering_angle: Degree of steering angle (integer -15 ~ 15).
-        :return: The input state string.
         """
         msg.id = CAN_ID_COMMAND                             
         msg.data[0:5] = [gear, brake, pedal, *compute_steering(steering_angle)]
         msg.dlc = DLC_COMMAND
         msg.header.frame_id = state
 
+    def control_callback(self, msg_in: TwistStamped):
+        """
+        Control the vehicle based on the input subscribed from the /control topic
+        """
+        cmd = Frame(is_rtr=False, is_error=False, is_extended=False)
+
+        # Handle estop
+        if (msg_in.header.frame_id == 'estop'):
+            self.set_estop(cmd)
+        else:
+            # TODO: Figure out how to transform from TwistStamped message to Frame message
+            # TwistStamped: includes linear speed & steering angle
+            # Frame:        requires gear, brake, pedal, steering angle
+            gear = {1.0: Gear.FORWARD, 0.0: Gear.NEUTRAL, -1.0: Gear.REVERSE}[np.sign(msg_in.twist.linear.x)]
+            brake = 0   # Need change here
+            pedal = 0   # Need change here
+            steering_deg = msg_in.twist.angular.z
+            self.set_command(cmd, state=msg_in.header.frame_id, gear=gear, brake=brake, 
+                                     pedal=pedal, steering_angle=steering_deg)
+        
+        self.pub.publish(cmd)
+        data_hex = ' '.join([f'{x:02X}' for x in cmd.data])
+        self.get_logger().info(f"Published {cmd.header.frame_id}: ID=0x{cmd.id:X} Data=[{data_hex}]")
+
+    #===================== MANUAL MODE (FOR TESTING) =======================#
     def publish_frame_manual(self, command: str):  
         msg = Frame(is_rtr=False, is_error=False, is_extended=False)
 
@@ -109,33 +132,16 @@ class CanNode(Node):
         }
 
         if command == 'e':
-            state = self.set_estop(msg)
+            self.set_estop(msg)
         elif command in cmd_map:
-            state = self.set_command(msg, *cmd_map[command])
+            self.set_command(msg, *cmd_map[command])
         else:
             self.get_logger().warn(f"unknown command '{command}'")
             return
 
         self.pub.publish(msg)
         data_hex = ' '.join([f'{x:02X}' for x in msg.data])
-        self.get_logger().info(f"Published {state}: ID=0x{msg.id:X} Data=[{data_hex}]")
-
-    def control_callback(self, msg_in: VehicleControl):
-        """
-        Control the vehicle based on the input subscribed from the /control topic
-        """
-        cmd = Frame(is_rtr=False, is_error=False, is_extended=False)
-
-        # Handle estop
-        if (msg_in.estop):
-            self.set_estop(cmd)
-        else:
-            self.set_command(cmd, state=msg_in.header.frame_id, gear=msg_in.gear, brake=msg_in.brake_raw, 
-                                     pedal=msg_in.pedal_raw, steering_angle=msg_in.steering_deg)
-        
-        self.pub.publish(cmd)
-        data_hex = ' '.join([f'{x:02X}' for x in cmd.data])
-        self.get_logger().info(f"Published {cmd.header.frame_id}: ID=0x{cmd.id:X} Data=[{data_hex}]")
+        self.get_logger().info(f"Published {msg.header.frame_id}: ID=0x{msg.id:X} Data=[{data_hex}]")
 
 
 def main(args=None):

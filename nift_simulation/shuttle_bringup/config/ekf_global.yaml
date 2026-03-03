@@ -22,12 +22,12 @@ ekf_filter_node_map: # This is the Global EKF
 
     # 1. Wheel Odometry
     odom0: /ackermann_like_controller/odom
-    odom0_config: [true,  true,  false, 
-                   false, false, true, 
-                   true,  true,  false, 
-                   false, false, true, 
-                   false, false, false]
-
+    odom0_config: [true,  true,  false,   # X, Y, Z
+                   false, false, true,    # roll, pitch, yaw
+                   true,  true,  false,   # vx, vy, vz
+                   false, false, true,    # v_roll, v_pitch, v_yaw
+                   false, false, false]   # ax, ay, az
+                   
     # 2. IMU
     imu0: /imu/data
     imu0_config: [false, false, false, 
