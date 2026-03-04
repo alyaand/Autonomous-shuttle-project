@@ -45,11 +45,11 @@ def generate_launch_description():
         output='screen',
         parameters=[global_ekf_config], # Uses the navsat params in the global yaml
         remappings=[
-            ('imu/data', '/imu/data'),
+            ('imu', '/imu/data'),
             ('gps/fix', '/gps/data_1'),
+            ('odometry/filtered', '/odometry/global'), # It needs the global filtered odom to sync
             ('gps/filtered', '/gps/filtered'),
-            ('odometry/gps', '/odometry/gps'),
-            ('odometry/filtered', '/odometry/global') # It needs the global filtered odom to sync
+            ('odometry/gps', '/odometry/gps')
         ]
     )
 

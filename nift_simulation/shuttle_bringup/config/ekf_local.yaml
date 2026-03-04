@@ -2,18 +2,18 @@
 ekf_filter_node_odom:
   ros__parameters:
     use_sim_time: true
-    frequency: 30.0
+    frequency: 20.0
     sensor_timeout: 0.1
     two_d_mode: true  # Set to true if your robot only moves on a flat floor
     publish_tf: true
     
-    # Frames: These usually stay as defaults
+    # Frames
     map_frame: map
     odom_frame: odom
     base_link_frame: base_link
     world_frame: odom # For local fusion, the world is the 'odom' frame
 
-    # 1. Wheel Odometry (from your Ackermann controller)
+    # Wheel Odometry
     odom0: /ackermann_like_controller/odom
     odom0_config: [true,  true,  false, 
                    false, false, true, 
@@ -21,7 +21,7 @@ ekf_filter_node_odom:
                    false, false, true, 
                    false, false, false]
 
-    # 2. IMU (from your /imu/imu_plugin)
+    # IMU
     imu0: /imu/data
     imu0_config: [false, false, false, 
                   false, false, true, 

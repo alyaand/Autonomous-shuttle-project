@@ -48,3 +48,8 @@ This package is intended to be the primary entry point for "real-world" or "full
 
 ## 📡 Future Sensors
 Future updates will include lidar filtering and processing nodes in this package to assist with obstacle detection and potentially SLAM-based localization.
+
+## Reference
+
+[robot_localization](https://docs.ros.org/en/melodic/api/robot_localization/html/index.html)
+[REP 105}](https://www.ros.org/reps/rep-0105.html)

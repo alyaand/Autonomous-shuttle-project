@@ -19,6 +19,7 @@ def generate_launch_description():
 
     use_sim_time_config = LaunchConfiguration('use_sim_time')
 
+    world_file = os.path.join(get_package_share_directory("shuttle_gazebo"), 'worlds', 'empty.world')
     gazebo_params_file = os.path.join(get_package_share_directory("shuttle_gazebo"), 'config', 'gazebo_params.yaml')
     waypoint_file = os.path.join(get_package_share_directory('shuttle_navigation'), 'config', 'waypoints.yaml')
 
@@ -27,7 +28,10 @@ def generate_launch_description():
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource([os.path.join(
             get_package_share_directory('gazebo_ros'), 'launch', 'gazebo.launch.py')]),
-        launch_arguments={'extra_gazebo_args': '--ros-args --params-file ' + gazebo_params_file}.items()
+        launch_arguments={
+            'world': world_file,
+            'extra_gazebo_args': '--ros-args --params-file ' + gazebo_params_file
+        }.items()
     )
 
     shuttle_description_path = os.path.join(

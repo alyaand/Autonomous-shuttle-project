@@ -35,7 +35,24 @@
                         <namespace>/gps</namespace>
                         <remapping>~/out:=${topic_name}</remapping>
                     </ros>
+                    <frame_name>gps_frame_${prefix}</frame_name>
                 </plugin>
+                <gps>
+                    <position_sensing>
+                        <horizontal>
+                            <noise type="gaussian">
+                                <mean>0.0</mean>
+                                <stddev>0.01</stddev>
+                            </noise>
+                        </horizontal>
+                        <vertical>
+                            <noise type="gaussian">
+                                <mean>0.0</mean>
+                                <stddev>0.01</stddev>
+                            </noise>
+                        </vertical>
+                    </position_sensing>
+                </gps>
             </sensor>
         </gazebo>
     </xacro:macro>
