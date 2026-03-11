@@ -1,8 +1,9 @@
 import os
-import queue
 from pathlib import Path
 from datetime import datetime, timezone
-
+import math
+import threading
+from std_msgs.msg import Float64
 import socketio
 from dotenv import load_dotenv
 
@@ -70,6 +71,33 @@ def normalize(payload: dict) -> dict:
         "source": "j2735_bsm",
     }
 
+def compute_heading_from_beacons(lat_r, lon_r, lat_f, lon_f):
+    """
+    rear -> front 計算 heading
+    0 deg = 北
+    90 deg = 東
+    """
+    R = 6371000.0
+
+    lat_r_rad = math.radians(lat_r)
+    lon_r_rad = math.radians(lon_r)
+    lat_f_rad = math.radians(lat_f)
+    lon_f_rad = math.radians(lon_f)
+
+    lat_avg = 0.5 * (lat_r_rad + lat_f_rad)
+
+    dx = (lon_f_rad - lon_r_rad) * math.cos(lat_avg) * R
+    dy = (lat_f_rad - lat_r_rad) * R
+
+    heading_rad = math.atan2(dx, dy)
+    heading_deg = math.degrees(heading_rad)
+
+    if heading_deg < 0:
+        heading_deg += 360.0
+
+    return heading_rad, heading_deg
+
+
 
 class BeaconNode(Node):
     def __init__(self):
@@ -90,18 +118,24 @@ class BeaconNode(Node):
         self.api_key = os.getenv("MCITY_OCTANE_KEY")
         self.server = os.getenv("MCITY_OCTANE_SERVER", "https://octane.um.city")
         self.namespace = os.getenv("MCITY_OCTANE_NAMESPACE", "/octane")
-        self.filter_id = os.getenv("MCITY_BEACON_ID", "")  # optional
-
+        self.filter_id_front = os.getenv("MCITY_FRONT_BEACON_ID", "")
+        self.filter_id_rear = os.getenv("MCITY_REAR_BEACON_ID", "")
+        self.data_lock = threading.Lock()
+        self.latest_by_id = {}
+        
+        
         if not self.api_key:
             raise RuntimeError("MCITY_OCTANE_KEY not set. Create .env based on .env.example")
+
 
         # Publishers
         self.pub_fix = self.create_publisher(NavSatFix, "/gnss/fix", qos_profile_sensor_data)
         self.pub_vel = self.create_publisher(TwistStamped, "/gnss/vel", qos_profile_sensor_data)
+        self.pub_heading = self.create_publisher(Float64, "/gnss/heading_deg", qos_profile_sensor_data)
 
-        # Thread-safe queue for incoming normalized data
-        self.q = queue.Queue(maxsize=200)
 
+        # Data storage (remove queue)
+        
         # Socket.IO client
         self.sio = socketio.Client(reconnection=True, reconnection_attempts=0, reconnection_delay=1)
 
@@ -135,58 +169,76 @@ class BeaconNode(Node):
         # Timer to publish (50 Hz timer is fine; only publishes when data exists)
         self.timer = self.create_timer(0.02, self._publish_latest)
 
+    # def _handle_payload(self, payload: dict):
+    #     n = normalize(payload)
+    #     if self.filter_id and n.get("id") and n["id"] != self.filter_id:
+    #         return
+    #     try:
+    #         self.q.put_nowait(n)
+    #     except queue.Full:
+    #         # drop oldest by removing one then inserting new
+    #         try:
+    #             _ = self.q.get_nowait()
+    #             self.q.put_nowait(n)
+    #         except Exception:
+    #             pass
     def _handle_payload(self, payload: dict):
         n = normalize(payload)
-        if self.filter_id and n.get("id") and n["id"] != self.filter_id:
+        beacon_id = n.get("id")
+        if beacon_id is None:
             return
-        try:
-            self.q.put_nowait(n)
-        except queue.Full:
-            # drop oldest by removing one then inserting new
-            try:
-                _ = self.q.get_nowait()
-                self.q.put_nowait(n)
-            except Exception:
-                pass
+
+        if beacon_id not in [self.filter_id_front, self.filter_id_rear]:
+            return
+
+        with self.data_lock:
+            self.latest_by_id[beacon_id] = n
 
     def _publish_latest(self):
-        latest = None
-        while True:
-            try:
-                latest = self.q.get_nowait()
-            except queue.Empty:
-                break
+        with self.data_lock:
+            front = self.latest_by_id.get(self.filter_id_front)
+            rear = self.latest_by_id.get(self.filter_id_rear)
 
-        if latest is None:
+        if front is None or rear is None:
             return
 
-        lat = latest.get("lat")
-        lon = latest.get("lon")
-        if lat is None or lon is None:
+        lat_f = front.get("lat")
+        lon_f = front.get("lon")
+        lat_r = rear.get("lat")
+        lon_r = rear.get("lon")
+
+        if lat_f is None or lon_f is None or lat_r is None or lon_r is None:
             return
 
-        # NavSatFix
+        # 1. fix：位置只用 front beacon
         fix = NavSatFix()
-        fix.header.stamp = iso8601_to_ros_time(self, latest.get("ts"))
+        fix.header.stamp = iso8601_to_ros_time(self, front.get("ts"))
         fix.header.frame_id = "gps"
 
-        fix.latitude = float(lat)
-        fix.longitude = float(lon)
+        fix.latitude = float(lat_f)
+        fix.longitude = float(lon_f)
 
-        # altitude：你 payload 有 elevation（相對海平面）與 altitude(可能 0)，先用 elevation 優先
-        elev = latest.get("elev")
-        fix.altitude = float(elev) if elev is not None else float(latest.get("alt", 0.0))
+        elev_f = front.get("elev")
+        fix.altitude = float(elev_f) if elev_f is not None else float(front.get("alt", 0.0))
 
-        fix.status.status = NavSatStatus.STATUS_FIX  # 先保守當作有 fix
+        fix.status.status = NavSatStatus.STATUS_FIX
         fix.status.service = NavSatStatus.SERVICE_GPS
-
-        # covariance unknown
         fix.position_covariance_type = NavSatFix.COVARIANCE_TYPE_UNKNOWN
 
         self.pub_fix.publish(fix)
 
-        # speed -> TwistStamped (m/s)
-        spd = latest.get("speed")
+        # 2. heading：rear -> front
+        _, heading_deg = compute_heading_from_beacons(
+            float(lat_r), float(lon_r),
+            float(lat_f), float(lon_f)
+        )
+
+        heading_msg = Float64()
+        heading_msg.data = heading_deg
+        self.pub_heading.publish(heading_msg)
+
+        # 3. vel：保留，用 front beacon 的 speed
+        spd = front.get("speed")
         if spd is not None:
             tw = TwistStamped()
             tw.header = fix.header
