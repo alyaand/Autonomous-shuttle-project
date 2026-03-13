@@ -25,7 +25,7 @@ class Gear(IntEnum):
     FORWARD = 1
     REVERSE = 2
 
-def compute_steering(steering_angle: int) -> tuple:
+def compute_steering(steering_angle: int):
     """
     Generate the data bytes for steering angle using Motorola (Big Endian) bit-swapping logic.
 
