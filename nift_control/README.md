@@ -8,20 +8,23 @@ This package contains three main ROS2 Humble nodes.
 Other nodes for testing and maintenance
 - `control_gui`: GUI for PID control testing
 - `pid_logger`: A script collecting desired speed vs current speed; used for tuning PID constants
+- `pid_grapher`: A script graphing [desired speed & current speed] v.s [time]; used for tuning PID constants
 
 ## Commands to Run
-To start the CAN mapping and planner nodes, use these commands in separate terminals:
+Nodes:
 ```bash
 ros2 run nift_control can_node
+ros2 run nift_control control_node
 ros2 run nift_control planner_node
+ros2 run nift_control control_gui
+ros2 run nift_control pid_logger
+ros2 run nift_control pid_grapher
 ```
 
-## Testing Scripts
-Testing messages on topic `/control`:
+Launch:
 ```bash
-# Start the CAN mapping in a terminal first
-# Then run this command in another terminal
-ros2 run nift_control test_can_node
+# Launch ros2_socketCAN + control_node + control_gui + pid_logger + pid_grapher
+ros2 launch nift_control control_test.launch.py
 ```
 
 ## Node topic output
@@ -50,8 +53,7 @@ data:
 ---
 ```
 
-## TODO:
-Write control_node.py that converts a geometry_msgs.TwistStamped to can_msgs.Frame
+
 
 Source:
 - [Carla ackermann control node](https://github.com/carla-simulator/ros-bridge/blob/master/carla_ackermann_control/src/carla_ackermann_control/carla_ackermann_control_node.py)

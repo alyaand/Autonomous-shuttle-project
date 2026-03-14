@@ -69,12 +69,6 @@ Here's a testing launch file that sets up the transformation (tf2):
 ros2 launch nift_integration shuttle_tf.launch.py
 ```
 
-
-## 📝 Maintenance
-This workspace follows a standardized structure to prevent path errors and unbound variable issues.
-* **Branching**: Please use **feature/**, **bugfix/**, or **task/** prefixes for new branches. (Gemini suggestion here 🤖🤖🤖🤖)
-* **Development**: Since we use --symlink-install, changes to Python scripts take effect immediately without needing a rebuild.
-
 ## 🎯 Git Commit Conventions
 
 Some **Conventional Commits** standard:
