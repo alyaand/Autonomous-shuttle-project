@@ -106,8 +106,10 @@ class CanNode(Node):
 
         if command == 'e':
             set_estop(msg)
+            msg.header.stamp = self.get_clock().now().to_msg()
         elif command in cmd_map:
             set_command(msg, *cmd_map[command])
+            msg.header.stamp = self.get_clock().now().to_msg()
         else:
             self.get_logger().warn(f"unknown command '{command}'")
             return
