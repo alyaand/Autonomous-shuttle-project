@@ -23,8 +23,8 @@ def generate_launch_description():
         # 2. PID Control Node
         Node(
             package='nift_control',
-            executable='can_node',
-            name='can_node',
+            executable='control_node',
+            name='control_node',
             output='screen'
         ),
 

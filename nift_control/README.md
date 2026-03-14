@@ -1,8 +1,13 @@
 # NiFT Control (ROS2 Humble)
 
-This package contains two ROS2 Humble nodes.
-- `can_node`: Handles the CAN interface
+This package contains three main ROS2 Humble nodes.
+- `can_node`: Initial script containing CAN interface functions; currently serves as manual testing node
+- `control_node`: Receives desired speed and steering angle from planner node, then output CAN frame to socketCAN.
 - `planner_node`: Receives data from localization and segmentation nodes, then does path planning
+
+Other nodes for testing and maintenance
+- `control_gui`: GUI for PID control testing
+- `pid_logger`: A script collecting desired speed vs current speed; used for tuning PID constants
 
 ## Commands to Run
 To start the CAN mapping and planner nodes, use these commands in separate terminals:

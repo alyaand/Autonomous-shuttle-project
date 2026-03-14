@@ -49,3 +49,30 @@ ros2 topic echo /to_can_bus
 ros2 topic echo /gnss/vel
 ros2 topic echo /gnss/fix
 ```
+
+**can-utils**
+```bash
+# Setup
+sudo ip link set can0 down
+sudo ip link set can0 up type can bitrate 500000
+
+# Monitoring Traffic
+candump can0
+candump -tc can0
+cansniffer can0
+
+# Message sending test
+cansend can0 123#DEADBEEF       # format: <ID>#<DATA_IN_HEX>
+cangen can0 -v
+
+# Debug
+ip link show
+ip -details -statistics link show can0
+
+# VCAN
+sudo modprobe vcan
+
+sudo ip link add dev vcan0 type vcan
+
+sudo ip link set vcan0 up
+```

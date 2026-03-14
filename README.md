@@ -5,10 +5,10 @@ This repository contains the core software stack for the NiFT autonomous shuttle
 ## 📂 Repository Structure
 
 * [**nift_control**](./nift_control/): Core Python nodes for vehicle logic (CAN interface, Path Planning).
-* [**nift_msgs**](./nift_msgs/): Custom ROS 2 message definitions used across the platform.
 * [**nift_gnss_beacon**](./nift_gnss_beacon/): ROS 2 node for processing Mcity OCTANE beacon data.
 * [**ros2_socketcan**](./ros2_socketcan/): Driver for CAN-to-ROS communication.
 * [**nift_integration**](./nift_integration/): Central hub for coordinate frames (tf2) and system-wide integration
+* [**nift_simulation**](./nift_simulation/): Gazebo and RViz2 simulation for waypoint following testing
 
 ## 🛠️ Setup and Installation
 
@@ -49,14 +49,14 @@ sudo ip link set can0 up type can bitrate 500000            # Bring up Linux CAN
 ros2 launch ros2_socketcan socket_can_bridge.launch.xml     # ROS2-CAN Bridge
 ```
 ```bash
-# Terminal 2: CAN node
-ros2 run nift_control can_node
+# Terminal 2: Control node
+ros2 run nift_control control_node
 ```
 ```bash
 # Terminal 3: Planner node
 ros2 run nift_control planner_node      # The planner node has not publish to /control topic yet
 ```
-*Note:* run `ros2 run nift_control can_node 1` for manual testing mode
+*Note:* run `ros2 run nift_control can_node` for manual testing CAN interface
 
 ### Running GNSS Localization
 Ensure you have a **.env** file located in the **nift_gnss_beacon** directory containing your **MCITY_OCTANE_KEY**.

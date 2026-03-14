@@ -28,6 +28,7 @@ setup(
     entry_points={
         'console_scripts': [
             'can_node = nift_control.can_node:main',
+            'control_node = nift_control.control_node:main',
             'test_can_node = nift_control._demo_can_node:main',
             'control_gui = nift_control.control_gui:main',
             'planner_node = nift_control.planner_node:main',
