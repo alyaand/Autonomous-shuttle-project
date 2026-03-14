@@ -1,4 +1,6 @@
 from setuptools import find_packages, setup
+import os
+from glob import glob
 
 package_name = 'nift_control'
 
@@ -10,6 +12,7 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
+        (os.path.join('share', package_name, 'launch'), glob(os.path.join('launch', '*launch.[pxy][yma]*'))),
     ],
     install_requires=['setuptools', 'numpy'],
     zip_safe=True,
@@ -26,7 +29,9 @@ setup(
         'console_scripts': [
             'can_node = nift_control.can_node:main',
             'test_can_node = nift_control._demo_can_node:main',
+            'control_gui = nift_control.control_gui:main',
             'planner_node = nift_control.planner_node:main',
+            'pid_logger = nift_control._pid_logger:main',
         ],
     },
 )

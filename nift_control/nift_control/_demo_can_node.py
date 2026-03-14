@@ -104,8 +104,6 @@ class ControlTestPublisher(Node):
             throttle_duration_sec=0.5
         )
 
-
-
 def main(args=None):
     rclpy.init(args=args)
     node = ControlTestPublisher()

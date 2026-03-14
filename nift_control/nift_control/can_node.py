@@ -57,7 +57,7 @@ class CanNode(Node):
         self.sub_vel = self.create_subscription(TwistStamped, '/gnss/vel', self.gps_vel_callback, qos_profile_sensor_data)
 
         # Variables for control
-        self.state = None
+        self.state = ""
         self.desired_steer = 0.0
         self.current_speed = 0.0    # From gps
         self.desired_speed = 0.0    # From planner node
@@ -121,7 +121,7 @@ class CanNode(Node):
         """
 
         # PID Constants (Tune is required)
-        kp, ki, kd = 1.0, 0.5, 0.01 
+        kp, ki, kd = 40.0, 0.5, 0.1 
         dt = 1.0 / CONTROL_FREQUENCY
 
         v = self.current_speed
@@ -144,18 +144,14 @@ class CanNode(Node):
         u = Proportional + Integral + Derivative
 
         # Setting throttle, brake, and gear
-        u = np.clip(int(u), 0, 255) 
         if u >= 0:
-            self.throttle = u
+            self.throttle = int(np.clip(u, 0, 255))
             self.brake = 0
+            self.gear = Gear.FORWARD if v_desired > 0.1 else Gear.NEUTRAL
         else:
             self.throttle = 0
-            self.brake = u
-        
-        if np.abs(v_desired) > 0:
-            self.gear = Gear.FORWARD    # Currently no reverse gear setup yet
-        else:
-            self.gear = Gear.NEUTRAL
+            self.brake = int(np.clip(u, 0, 255))
+            self.gear = Gear.FORWARD # Keep in gear while slowing down
         
         # Publish frame
         cmd = Frame(is_rtr=False, is_error=False, is_extended=False)
