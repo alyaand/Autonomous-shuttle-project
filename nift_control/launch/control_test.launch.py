@@ -39,7 +39,7 @@ def generate_launch_description():
         # 4. Logger
         Node(
             package='nift_control',
-            executable='_pid_logger',
+            executable='pid_logger',
             name='pid_logger',
             output='screen'
         )
