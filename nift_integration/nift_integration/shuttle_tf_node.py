@@ -5,52 +5,67 @@ from geometry_msgs.msg import TransformStamped
 from sensor_msgs.msg import NavSatFix
 from tf2_ros import TransformBroadcaster
 
-# --- COORDINATE CONSTANTS ---
-ORIGIN_LAT = 42.29892  # Latitude in degrees    (Grabbed from GMap, need to reset)
-ORIGIN_LON = -83.69943 # Longitude in degrees
-EARTH_RADIUS = 6378137.0 # WGS84 Radius in meters
-
 class ShuttleDynamicBroadcaster(Node):
     def __init__(self):
         super().__init__('shuttle_dynamic_broadcaster')
         self.tf_broadcaster = TransformBroadcaster(self)
+
+        self.origin_lat = None
+        self.origin_lon = None
+        self.current_yaw_enu = 0.0  # Radians, East = 0
+
+        # Offsets: GNSS relative to base_link (in meters)
+        self.gnss_offset_x = -0.5 
+        self.gnss_offset_y = 0.0
+        self.gnss_offset_z = 2.5
         
-        # Subscribe to the GNSS topic
-        self.sub_fix = self.create_subscription(NavSatFix, '/gnss/fix', self.gps_fix_callback,
-                                                rclpy.qos.qos_profile_sensor_data)
+        # Subscribers
+        self.sub_fix = self.create_subscription(NavSatFix, '/gnss/fix', self.gps_fix_callback, rclpy.qos.qos_profile_sensor_data)
+        self.sub_heading = self.create_subscription(Float64, '/gnss/heading_deg', self.heading_callback, rclpy.qos.qos_profile_sensor_data)
+
+    def heading_callback(self, msg: Float64):
+        # Convert Compass (North=0, CW) to ROS ENU (East=0, CCW)
+        # yaw_enu = (90 - heading) * pi / 180
+        self.current_yaw_enu = math.radians(90.0 - msg.data)
 
     def gps_fix_callback(self, msg: NavSatFix):
-        """
-        Triggered every time a new GNSS fix arrives. Converts coordinates 
-        and immediately publishes the new TF.
-        """
-        # Convert Earth coordinates to local X/Y in meters
-        lat_rad, lon_rad = math.radians(msg.latitude), math.radians(msg.longitude)
-        ref_lat_rad, ref_lon_rad = math.radians(ORIGIN_LAT), math.radians(ORIGIN_LON)
-        x = (lon_rad - ref_lon_rad) * EARTH_RADIUS * math.cos(ref_lat_rad)
-        y = (lat_rad - ref_lat_rad) * EARTH_RADIUS
+        if self.origin_lat is None:
+            self.origin_lat = msg.latitude
+            self.origin_lon = msg.longitude
+            return
         
+        # 1. Convert Earth coordinates to local X/Y (Unrotated Map frame)
+        sensor_y_map = (msg.latitude - self.origin_lat) * 111111.0
+        sensor_x_map = (msg.longitude - self.origin_lon) * 111111.0 * math.cos(math.radians(self.origin_lat))
+        
+        # 2. Rotate the static GNSS offset into the Map frame
+        # Since base_link is rotated by self.current_yaw_enu, the offset vector 
+        # from base_link to sensor must be rotated too.
+        cos_y = math.cos(self.current_yaw_enu)
+        sin_y = math.sin(self.current_yaw_enu)
+        
+        # Rotated offset = RotationMatrix * [offset_x, offset_y]
+        rotated_offset_x = (self.gnss_offset_x * cos_y) - (self.gnss_offset_y * sin_y)
+        rotated_offset_y = (self.gnss_offset_x * sin_y) + (self.gnss_offset_y * cos_y)
+
+        # 3. Compute base_link position
+        # base_link = sensor_position - rotated_offset
+        base_x_map = sensor_x_map - rotated_offset_x
+        base_y_map = sensor_y_map - rotated_offset_y
+
+        # 4. Create Transform
         t = TransformStamped()
-        
-        # Keep the TF tree synchronized with the exact sensor timestamp
         t.header.stamp = msg.header.stamp
         t.header.frame_id = 'map'        
         t.child_frame_id = 'base_link'   
         
-        # --- TRANSLATION ---
-        t.transform.translation.x = float(x)
-        t.transform.translation.y = float(y)
-        t.transform.translation.z = float(msg.altitude) if not math.isnan(msg.altitude) else 0.0  
+        t.transform.translation.x = float(base_x_map)
+        t.transform.translation.y = float(base_y_map)
+        t.transform.translation.z = msg.altitude - self.gnss_offset_z
 
-        # --- ROTATION ---
-        # Assuming yaw is 0.0 for now.
-        # TODO: figure out how to deal with this
-        yaw = 0.0 
-        
-        t.transform.rotation.x = 0.0
-        t.transform.rotation.y = 0.0
-        t.transform.rotation.z = math.sin(yaw / 2.0)
-        t.transform.rotation.w = math.cos(yaw / 2.0)
+        # 5. Set Rotation (Quaternion for Z-axis rotation)
+        t.transform.rotation.z = math.sin(self.current_yaw_enu / 2.0)
+        t.transform.rotation.w = math.cos(self.current_yaw_enu / 2.0)
 
         self.tf_broadcaster.sendTransform(t)
 

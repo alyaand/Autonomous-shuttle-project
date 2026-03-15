@@ -10,7 +10,7 @@ def generate_launch_description():
             name='shuttle_tf_broadcaster'
         ),
 
-        # 2. Static Broadcaster (Shuttle -> LiDAR)
+        # 2. TODO Static Broadcaster (Shuttle -> LiDAR)
         Node(
             package='tf2_ros',
             executable='static_transform_publisher',
@@ -22,7 +22,7 @@ def generate_launch_description():
             ]
         ),
 
-        # 3. Static Broadcaster (Shuttle -> GNSS)
+        # 3. TODO Static Broadcaster (Shuttle -> GNSS)
         Node(
             package='tf2_ros',
             executable='static_transform_publisher',
