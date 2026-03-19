@@ -7,7 +7,7 @@ from tf2_ros.transform_listener import TransformListener
 import math
 import numpy as np
 from geometry_msgs.msg import TwistStamped
-from ._navigation_utils import NavAlgos
+from nift_planner._navigation_utils import NavAlgos
 
 # Constants (straight from simulation)
 NAV_GOAL_TOLERANCE = 1.0        # [m]

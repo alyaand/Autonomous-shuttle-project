@@ -30,7 +30,6 @@ setup(
             'can_node = nift_control.can_node:main',
             'control_node = nift_control.control_node:main',
             'control_gui = nift_control.control_gui:main',
-            'planner_node = nift_control.planner_node:main',
             'pid_logger = nift_control._pid_logger:main',
             'pid_grapher = nift_control._pid_grapher:main',
         ],
