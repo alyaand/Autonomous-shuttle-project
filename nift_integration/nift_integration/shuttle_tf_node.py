@@ -4,6 +4,7 @@ from rclpy.node import Node
 from geometry_msgs.msg import TransformStamped
 from sensor_msgs.msg import NavSatFix
 from tf2_ros import TransformBroadcaster
+from std_msgs.msg import Float64
 
 class ShuttleDynamicBroadcaster(Node):
     def __init__(self):
