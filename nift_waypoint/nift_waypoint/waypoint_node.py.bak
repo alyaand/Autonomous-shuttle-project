@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+import rclpy
+from rclpy.node import Node
+import lanelet2
+from lanelet2.projection import UtmProjector
+from lanelet2.traffic_rules import Locations, Participants
+from lanelet2.routing import RoutingGraph
+
+
+class WaypointNode(Node):
+    def __init__(self):
+        super().__init__('waypoint_node')
+
+        self.declare_parameter('map_file', '')
+        self.declare_parameter('map_origin_lat', 42.2932)
+        self.declare_parameter('map_origin_lon', -83.7165)
+
+        self.map_file = self.get_parameter('map_file').value
+        self.map_origin_lat = self.get_parameter('map_origin_lat').value
+        self.map_origin_lon = self.get_parameter('map_origin_lon').value
+
+        if not self.map_file:
+            self.get_logger().error('map_file parameter is empty')
+            raise RuntimeError('map_file parameter is empty')
+
+        self.get_logger().info(f'Loading map from: {self.map_file}')
+        self.get_logger().info(
+            f'Using origin lat={self.map_origin_lat}, lon={self.map_origin_lon}'
+        )
+
+        origin = lanelet2.io.Origin(self.map_origin_lat, self.map_origin_lon)
+        projector = UtmProjector(origin)
+
+        self.lanelet_map = lanelet2.io.load(self.map_file, projector)
+
+        self.traffic_rules = lanelet2.traffic_rules.create(
+            Locations.Germany,
+            Participants.Vehicle
+        )
+
+        self.routing_graph = RoutingGraph(self.lanelet_map, self.traffic_rules)
+
+        num_lanelets = len(self.lanelet_map.laneletLayer)
+        self.get_logger().info(f'Map loaded successfully. lanelet count = {num_lanelets}')
+
+
+def main(args=None):
+    rclpy.init(args=args)
+    node = WaypointNode()
+    rclpy.spin(node)
+    node.destroy_node()
+    rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
