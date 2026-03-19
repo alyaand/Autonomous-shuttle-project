@@ -7,6 +7,7 @@ A high-fidelity ROS 2 simulation for the NiFT autonomous shuttle. This folder co
 - [shuttle_gazebo](./shuttle_gazebo/)
 - [shuttle_bringup](./shuttle_bringup/)
 - [shuttle_navigation](./shuttle_navigation/)
+- [shuttle_perception](./shuttle_perception/)
 
 ## Usage
 
