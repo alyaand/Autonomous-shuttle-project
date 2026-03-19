@@ -4,6 +4,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from can_msgs.msg import Frame   # from the can_msgs package
 from geometry_msgs.msg import TwistStamped
+from builtin_interfaces.msg import Time
 
 from enum import IntEnum
 import numpy as np
@@ -44,20 +45,24 @@ def compute_steering(steering_angle: int):
     low_byte  = val & 0xFF
     return (low_byte, high_byte)
 
-def set_estop(msg: Frame, enable: bool=True):
+def set_estop(enable: bool=True, time: Time=None):
     """
     Setting a CAN frame to Estop.
 
     :param msg: can_msgs/msg/Frame
     :param enable: A boolean for enabling estop (default True).
     """
+    msg = Frame(is_rtr=False, is_error=False, is_extended=False)
     msg.id = CAN_ID_ESTOP                             
-    msg.data[0] = enable
+    msg.data[0] = int(enable)
     msg.dlc = DLC_ESTOP
     msg.header.frame_id = 'estop'
+    msg.header.stamp = time
 
-def set_command(msg: Frame, state:str, gear: Gear, brake: int, 
-                    pedal: int, steering_angle:int):
+    return msg
+
+def set_command(state:str, gear: Gear, brake: int, 
+                pedal: int, steering_angle:int, time: Time=None):
     """
     Setting a CAN frame with vehicle movement commands.
 
@@ -68,10 +73,14 @@ def set_command(msg: Frame, state:str, gear: Gear, brake: int,
     :param pedal: Pedal percentage (integer 0 ~ 255).
     :param steering_angle: Degree of steering angle (integer -15 ~ 15).
     """
+    msg = Frame(is_rtr=False, is_error=False, is_extended=False)
     msg.id = CAN_ID_COMMAND                             
     msg.data[0:5] = [gear, brake, pedal, *compute_steering(steering_angle)]
     msg.dlc = DLC_COMMAND
     msg.header.frame_id = state
+    msg.header.stamp = time
+
+    return msg
 
 class CanNode(Node):
     def __init__(self):
@@ -83,8 +92,6 @@ class CanNode(Node):
         
     #===================== MANUAL MODE (FOR TESTING) =======================#
     def publish_frame_manual(self, command: str):  
-        msg = Frame(is_rtr=False, is_error=False, is_extended=False)
-
         # Mapping: { 'command': ('State Name', gear, brake, pedal, steering_angle) }
         cmd_map = {
             'f':  ('forward',       Gear.FORWARD, 0, 0, 0),
@@ -105,11 +112,9 @@ class CanNode(Node):
         }
 
         if command == 'e':
-            set_estop(msg)
-            msg.header.stamp = self.get_clock().now().to_msg()
+            msg = set_estop(time=self.get_clock().now().to_msg())
         elif command in cmd_map:
-            set_command(msg, *cmd_map[command])
-            msg.header.stamp = self.get_clock().now().to_msg()
+            msg = set_command(*cmd_map[command], time=self.get_clock().now().to_msg())
         else:
             self.get_logger().warn(f"unknown command '{command}'")
             return
