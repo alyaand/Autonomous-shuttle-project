@@ -24,8 +24,22 @@ class ControlNode(Node):
         self.declare_parameter('controller_type', 'pid')
         
         # --- Controller Setup ---
+        """
+        Parameters to tune:
+            pid: kp, ki, kd
+            adrc: b0 (increase for response to error)
+                  w_cl (increase to chase target speed faster)
+                  k_eso (keep between 5 & 10)
+        """
         self.controllers = {
             "pid": PIDController(kp=40.0, ki=0.5, kd=0.1),
+            "adrc": ADRCController(
+                order=1, 
+                delta=1.0/CONTROL_FREQUENCY, 
+                b0=1.0,   # Tuning: System gain
+                w_cl=2.0, # Tuning: Controller bandwidth
+                k_eso=5.0 # Tuning: Observer bandwidth ratio
+            ),
             "constant": ConstantController()
         }
         self.active_controller = self.get_active_controller()
@@ -50,6 +64,7 @@ class ControlNode(Node):
         # Control loop (20Hz, faster rate compared to planner)
         self.timer = self.create_timer(1.0/CONTROL_FREQUENCY, self.control_loop)
 
+    #==================== CONTROLLER SETUP WITH PARAMETER ========================#
     def get_active_controller(self):
         """Helper to fetch controller object based on parameter."""
         ctrl_name = self.get_parameter('controller_type').get_parameter_value().string_value
@@ -69,6 +84,7 @@ class ControlNode(Node):
                     return SetParametersResult(successful=False)
         return SetParametersResult(successful=True)
     
+    #==================== CALLBACK FUNCTIONS ========================#
     def gps_vel_callback(self, msg: TwistStamped):
         self.current_speed = msg.twist.linear.x
 
@@ -82,6 +98,7 @@ class ControlNode(Node):
         if self.state == 'estop':
             self.trigger_estop()
 
+    #==================== MAIN CONTROL LOGIC ========================#
     def control_loop(self):
         # Time
         now = self.get_clock().now()
