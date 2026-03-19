@@ -61,8 +61,8 @@ def set_estop(enable: bool=True, time: Time=None):
 
     return msg
 
-def set_command(state:str, gear: Gear, brake: int, 
-                pedal: int, steering_angle:int, time: Time=None):
+def set_command(gear: Gear, brake: int, pedal: int, 
+                steering_angle:int, state:str='', time: Time=None):
     """
     Setting a CAN frame with vehicle movement commands.
 
@@ -93,22 +93,23 @@ class CanNode(Node):
     #===================== MANUAL MODE (FOR TESTING) =======================#
     def publish_frame_manual(self, command: str):  
         # Mapping: { 'command': ('State Name', gear, brake, pedal, steering_angle) }
+        # Mapping: { 'command': (gear, brake, pedal, steering_angle, 'state_name') }
         cmd_map = {
-            'f':  ('forward',       Gear.FORWARD, 0, 0, 0),
-            'f1': ('f_acc_slow',    Gear.FORWARD, 0, 80, 0),
-            'f2': ('f_acc_mod',     Gear.FORWARD, 0, 160, 0),
-            'f3': ('f_acc_fast',    Gear.FORWARD, 0, 255, 0),
-            'b1': ('break_fast',    Gear.NEUTRAL, 255, 0, 0),
-            'b2': ('break_mod',     Gear.NEUTRAL, 160, 0, 0),
-            'b3': ('break_slow',    Gear.NEUTRAL, 80, 0, 0),
-            'fr': ('f_right_full',      Gear.FORWARD, 0, 0, 15),
-            'fl': ('f_left_full',       Gear.FORWARD, 0, 0, -15),
-            'sr': ('set_right_full',    Gear.NEUTRAL, 0, 0, 15),
-            'sl': ('set_left_full',     Gear.NEUTRAL, 0, 0, -15),
-            'r':  ('reverse',       Gear.REVERSE, 0, 0, 0),
-            'r1': ('r_acc_slow',    Gear.REVERSE, 0, 80, 0),
-            'r2': ('r_acc_mod',     Gear.REVERSE, 0, 160, 0),
-            'r3': ('r_acc_fast',    Gear.REVERSE, 0, 255, 0),
+            'f':  (Gear.FORWARD,    0,   0,   0, 'forward'),
+            'f1': (Gear.FORWARD,    0,  80,   0, 'f_acc_slow'),
+            'f2': (Gear.FORWARD,    0, 160,   0, 'f_acc_mod'),
+            'f3': (Gear.FORWARD,    0, 255,   0, 'f_acc_fast'),
+            'b1': (Gear.NEUTRAL,  255,   0,   0, 'break_fast'),
+            'b2': (Gear.NEUTRAL,  160,   0,   0, 'break_mod'),
+            'b3': (Gear.NEUTRAL,   80,   0,   0, 'break_slow'),
+            'fr': (Gear.FORWARD,    0,   0,  15, 'f_right_full'),
+            'fl': (Gear.FORWARD,    0,   0, -15, 'f_left_full'),
+            'sr': (Gear.NEUTRAL,    0,   0,  15, 'set_right_full'),
+            'sl': (Gear.NEUTRAL,    0,   0, -15, 'set_left_full'),
+            'r':  (Gear.REVERSE,    0,   0,   0, 'reverse'),
+            'r1': (Gear.REVERSE,    0,  80,   0, 'r_acc_slow'),
+            'r2': (Gear.REVERSE,    0, 160,   0, 'r_acc_mod'),
+            'r3': (Gear.REVERSE,    0, 255,   0, 'r_acc_fast'),
         }
 
         if command == 'e':

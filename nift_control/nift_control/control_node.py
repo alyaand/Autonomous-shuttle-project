@@ -4,7 +4,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from can_msgs.msg import Frame   # from the can_msgs package
 from geometry_msgs.msg import TwistStamped
-from nift_control import can_node as can
+from nift_control.can_node import set_command, set_estop, Gear
 import numpy as np
 
 # Constants
@@ -36,7 +36,7 @@ class ControlNode(Node):
 
         self.throttle = 0
         self.brake = 0
-        self.gear = can.Gear.NEUTRAL
+        self.gear = Gear.NEUTRAL
 
         # Control loop (20Hz, faster rate compared to planner)
         self.timer = self.create_timer(1.0/CONTROL_FREQUENCY, self.control_loop)
@@ -53,9 +53,7 @@ class ControlNode(Node):
         self.desired_steer = msg_in.twist.angular.z
 
         if (self.state == 'estop'):
-            cmd = Frame(is_rtr=False, is_error=False, is_extended=False)
-            can.set_estop(cmd)
-            cmd.header.stamp = self.get_clock().now().to_msg()
+            cmd = set_estop(time=self.get_clock().now().to_msg())
             self.pub.publish(cmd)
             self.desired_speed = 0.0
             self.integral_error = 0.0
@@ -103,16 +101,15 @@ class ControlNode(Node):
         if u >= 0:
             self.throttle = int(np.clip(u, 0, 255))
             self.brake = 0
-            self.gear = can.Gear.FORWARD if self.desired_speed > 0.1 else can.Gear.NEUTRAL
+            self.gear = Gear.FORWARD if self.desired_speed > 0.1 else Gear.NEUTRAL
         else:
             self.throttle = 0
             self.brake = int(np.clip(abs(u), 0, 255))
-            self.gear = can.Gear.FORWARD # Keep in gear while slowing down
+            self.gear = Gear.FORWARD # Keep in gear while slowing down
         
         # Publish frame
-        cmd = Frame(is_rtr=False, is_error=False, is_extended=False)
-        can.set_command(cmd, self.state, self.gear, self.brake, self.throttle, self.desired_steer)
-        cmd.header.stamp = self.get_clock().now().to_msg()
+        cmd = set_command(self.gear, self.brake, self.throttle, self.desired_steer,
+                          self.state, self.get_clock().now().to_msg())
         self.pub.publish(cmd)
 
         data_hex = ' '.join([f'{x:02X}' for x in cmd.data])
@@ -122,7 +119,8 @@ class ControlNode(Node):
         """Sends a single Neutral/Brake command before going silent."""
         cmd = Frame(is_rtr=False, is_error=False, is_extended=False)
         # Gear: Neutral, Brake: 255, Pedal: 0, Steer: current
-        can.set_command(cmd, "watchdog_silence", can.Gear.NEUTRAL, 255, 0, self.desired_steer)
+        cmd = set_command(Gear.NEUTRAL, 255, 0, self.desired_steer, "watchdog_silence",
+                          self.get_clock().now().to_msg())
         self.pub.publish(cmd)
 
 def main(args=None):

@@ -10,7 +10,7 @@ import tkinter as tk
 from tkinter import ttk
 import math
 import numpy as np
-from nift_control import can_node as can
+from nift_control.can_node import set_command, set_estop
 
 class ControlGuiNode(Node):
     def __init__(self):
@@ -45,6 +45,7 @@ class ControlGuiNode(Node):
 
         self.timer = self.create_timer(0.1, self.publish_twist_callback)
 
+    #========================= UI Setup =========================#
     def _build_telemetry_ui(self):
         frame = ttk.LabelFrame(self.root, text=" Live Telemetry ", padding=10)
         frame.pack(fill=tk.X, padx=20, pady=10)
@@ -118,10 +119,11 @@ class ControlGuiNode(Node):
 
     def publish_manual_can(self):
         try:
-            msg = Frame(is_rtr=False, is_error=False, is_extended=False, id=can.CAN_ID_COMMAND, dlc=can.DLC_COMMAND)
             vals = [int(e.get()) for e in self.entries]
-            msg.data[0:5] = [np.clip(vals[0],0,2), np.clip(vals[1],0,255), np.clip(vals[2],0,255), *can.compute_steering(vals[3])]
+            msg = set_command(*vals ,state='manual_can', time=self.get_clock().now().to_msg())
             self.publisher_can.publish(msg)
+            data_hex = ' '.join([f'{x:02X}' for x in msg.data])
+            self.get_logger().info(f"Published {msg.header.frame_id}: ID=0x{msg.id:X} Data=[{data_hex}]")
         except: self.get_logger().error("CAN Input Error")
 
     def publish_twist_callback(self):
@@ -135,26 +137,43 @@ class ControlGuiNode(Node):
         self.speed_slider.set(0.0); self.steer_slider.set(0)
         t_msg = TwistStamped(); t_msg.header.frame_id = 'estop'
         self.publisher_twist.publish(t_msg)
-        c_msg = Frame(id=can.CAN_ID_ESTOP, dlc=1); c_msg.data[0] = 1
+        c_msg = set_estop(time=self.get_clock().now().to_msg())
         self.publisher_can.publish(c_msg)
+        self.get_logger().warn("ESTOP")
 
-    def vel_callback(self, msg): self.speed_str.set(f"{msg.twist.linear.x:.2f}")
-    def heading_callback(self, msg): self.heading_str.set(f"{msg.data:.1f}")
+    #========================= Callback Functions =========================#
+    def vel_callback(self, msg): 
+        self.speed_str.set(f"{msg.twist.linear.x:.2f}")
+    
+    def heading_callback(self, msg): 
+        self.heading_str.set(f"{msg.data:.1f}")
+    
     def fix_callback(self, msg):
-        self.lat_str.set(f"{msg.latitude:.6f}"); self.lon_str.set(f"{msg.longitude:.6f}")
-        if self.origin_lat is None: self.origin_lat, self.origin_lon = msg.latitude, msg.longitude
+        # Initialize lat/lon origin 
+        if self.origin_lat is None: 
+            self.origin_lat, self.origin_lon = msg.latitude, msg.longitude
+        
         y = (msg.latitude - self.origin_lat) * 111111.0
         x = (msg.longitude - self.origin_lon) * 111111.0 * math.cos(math.radians(self.origin_lat))
-        self.local_x_str.set(f"{x:.2f}"); self.local_y_str.set(f"{y:.2f}")
 
+        self.lat_str.set(f"{msg.latitude:.6f}")
+        self.lon_str.set(f"{msg.longitude:.6f}")
+        self.local_x_str.set(f"{x:.2f}")
+        self.local_y_str.set(f"{y:.2f}")
+
+    #========================= Run Loop =========================#
     def run(self):
         while rclpy.ok():
-            self.root.update_idletasks(); self.root.update()
+            self.root.update_idletasks()
+            self.root.update()
             rclpy.spin_once(self, timeout_sec=0.01)
 
 def main(args=None):
-    rclpy.init(args=args); node = ControlGuiNode(); node.run()
-    node.destroy_node(); rclpy.shutdown()
+    rclpy.init(args=args)
+    node = ControlGuiNode()
+    node.run()
+    node.destroy_node()
+    rclpy.shutdown()
 
 if __name__ == '__main__':
     main()
