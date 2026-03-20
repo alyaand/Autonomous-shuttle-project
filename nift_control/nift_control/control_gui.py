@@ -34,6 +34,7 @@ class ControlGuiNode(Node):
         self.lat_str, self.lon_str = tk.StringVar(value="0.000000"), tk.StringVar(value="0.000000")
         self.local_x_str, self.local_y_str = tk.StringVar(value="0.0"), tk.StringVar(value="0.0")
 
+        self._build_mode_selector_ui()
         self._build_telemetry_ui()
         self._build_twist_control_ui()
         self._build_manual_can_ui()
@@ -96,11 +97,41 @@ class ControlGuiNode(Node):
         except ValueError:
             pass
 
+    def _build_mode_selector_ui(self):
+        # Create a variable to track the state
+        self.control_mode = tk.StringVar(value="STANDBY")
+
+        mode_frame = ttk.LabelFrame(self.root, text=" System State ", padding=10)
+        mode_frame.pack(fill=tk.X, padx=20, pady=5)
+
+        # Radio buttons for mutually exclusive states
+        ttk.Radiobutton(mode_frame, text="STANDBY (Read-Only)", variable=self.control_mode, 
+                        value="STANDBY", command=self._update_ui_state).pack(side=tk.LEFT, padx=10)
+        ttk.Radiobutton(mode_frame, text="TWIST CONTROL", variable=self.control_mode, 
+                        value="TWIST", command=self._update_ui_state).pack(side=tk.LEFT, padx=10)
+        ttk.Radiobutton(mode_frame, text="MANUAL CAN", variable=self.control_mode, 
+                        value="CAN", command=self._update_ui_state).pack(side=tk.LEFT, padx=10)
+
+    def _update_ui_state(self):
+        mode = self.control_mode.get()
+        
+        # Handle CAN Send Button
+        if mode == "CAN":
+            self.send_can_btn.config(state=tk.NORMAL)
+        else:
+            self.send_can_btn.config(state=tk.DISABLED)
+            
+        # Optional: You can also disable the twist sliders when not in TWIST mode
+        if mode == "TWIST":
+            self.speed_slider.config(state=tk.NORMAL)
+            self.steer_slider.config(state=tk.NORMAL)
+        else:
+            self.speed_slider.config(state=tk.DISABLED)
+            self.steer_slider.config(state=tk.DISABLED)
+
     def _build_manual_can_ui(self):
         self.can_layer_frame = ttk.LabelFrame(self.root, text=" Manual CAN Layer ", padding=10)
         self.can_layer_frame.pack(fill=tk.X, padx=20, pady=10)
-        self.can_active = tk.BooleanVar(value=False)
-        ttk.Checkbutton(self.can_layer_frame, text="ENABLE MANUAL CAN", variable=self.can_active, command=self.on_toggle_can).grid(row=0, columnspan=5)
         
         self.entries = []
         fields = ["Gear", "Brake", "Pedal", "Steer"]
@@ -114,8 +145,7 @@ class ControlGuiNode(Node):
         self.send_can_btn = tk.Button(self.can_layer_frame, text="SEND", bg="#ff9900", state=tk.DISABLED, command=self.publish_manual_can)
         self.send_can_btn.grid(row=1, column=4, rowspan=2, padx=10)
 
-    def on_toggle_can(self):
-        self.send_can_btn.config(state=tk.NORMAL if self.can_active.get() else tk.DISABLED)
+    #========================= Publish =========================#
 
     def publish_manual_can(self):
         try:
@@ -127,19 +157,37 @@ class ControlGuiNode(Node):
         except: self.get_logger().error("CAN Input Error")
 
     def publish_twist_callback(self):
-        if not self.can_active.get():
+        # ONLY publish if Twist mode is actively selected
+        if self.control_mode.get() == "TWIST":
             msg = TwistStamped()
-            msg.header.stamp, msg.header.frame_id = self.get_clock().now().to_msg(), 'drive'
-            msg.twist.linear.x, msg.twist.angular.z = float(self.speed_slider.get()), float(self.steer_slider.get())
+            msg.header.stamp = self.get_clock().now().to_msg()
+            msg.header.frame_id = 'drive'
+            msg.twist.linear.x = float(self.speed_slider.get())
+            msg.twist.angular.z = float(self.steer_slider.get())
             self.publisher_twist.publish(msg)
 
     def trigger_estop(self):
-        self.speed_slider.set(0.0); self.steer_slider.set(0)
-        t_msg = TwistStamped(); t_msg.header.frame_id = 'estop'
+        # 1. Force the UI back to standby
+        self.control_mode.set("STANDBY")
+        self._update_ui_state()
+        
+        # 2. Reset sliders visually
+        self.speed_slider.config(state=tk.NORMAL) # Briefly enable to set to 0
+        self.speed_slider.set(0.0) 
+        self.steer_slider.config(state=tk.NORMAL)
+        self.steer_slider.set(0)
+        self.speed_slider.config(state=tk.DISABLED)
+        self.steer_slider.config(state=tk.DISABLED)
+
+        # 3. Send the kill messages
+        t_msg = TwistStamped()
+        t_msg.header.frame_id = 'estop'
         self.publisher_twist.publish(t_msg)
+        
         c_msg = set_estop(time=self.get_clock().now().to_msg())
         self.publisher_can.publish(c_msg)
-        self.get_logger().warn("ESTOP")
+        
+        self.get_logger().warn("ESTOP TRIGGERED - SYSTEM IN STANDBY")
 
     #========================= Callback Functions =========================#
     def vel_callback(self, msg): 
