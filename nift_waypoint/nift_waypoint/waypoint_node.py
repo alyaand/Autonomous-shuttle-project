@@ -10,6 +10,9 @@ from lanelet2.routing import RoutingGraph
 from sensor_msgs.msg import NavSatFix
 from rclpy.qos import qos_profile_sensor_data
 
+from geometry_msgs.msg import PoseStamped
+from nav_msgs.msg import Path
+
 
 class WaypointNode(Node):
     def __init__(self):
@@ -22,7 +25,7 @@ class WaypointNode(Node):
         self.map_file = self.get_parameter('map_file').value
         self.map_origin_lat = self.get_parameter('map_origin_lat').value
         self.map_origin_lon = self.get_parameter('map_origin_lon').value
-
+        self.fix_count = 0
         if not self.map_file:
             self.get_logger().error('map_file parameter is empty')
             raise RuntimeError('map_file parameter is empty')
@@ -53,6 +56,18 @@ class WaypointNode(Node):
             self.fix_callback,
             qos_profile_sensor_data
         )
+        self.latest_goal = None
+        self.sub_goal = self.create_subscription(
+            PoseStamped,
+            '/goal_pose',
+            self.goal_callback,
+            10
+        )
+        self.path_pub = self.create_publisher(
+            Path,
+            '/planned_path',
+            10
+        )
 
     def fix_callback(self, msg: NavSatFix):
         gps_point = lanelet2.core.GPSPoint(msg.latitude, msg.longitude, msg.altitude)
@@ -67,10 +82,39 @@ class WaypointNode(Node):
 
         nearest_dist, nearest_lanelet = nearest[0]
 
+        self.fix_count += 1
+        if self.fix_count % 10 == 0:
+            self.get_logger().info(
+                f'GNSS lat={msg.latitude:.8f}, lon={msg.longitude:.8f} -> '
+                f'map x={map_point.x:.3f}, y={map_point.y:.3f} | '
+                f'nearest lanelet id={nearest_lanelet.id}, dist={nearest_dist:.3f}'
+            )
+    def goal_callback(self, msg: PoseStamped):
+        self.latest_goal = msg
+
+        goal_pt = lanelet2.core.BasicPoint2d(
+            msg.pose.position.x,
+            msg.pose.position.y
+        )
+        nearest = lanelet2.geometry.findNearest(
+            self.lanelet_map.laneletLayer,
+            goal_pt,
+            1
+        )
+
+        if len(nearest) == 0:
+            self.get_logger().warn(
+                f'Received goal_pose: x={msg.pose.position.x:.3f}, '
+                f'y={msg.pose.position.y:.3f}, but no nearest lanelet found'
+            )
+            return
+
+        nearest_dist, nearest_lanelet = nearest[0]
+
         self.get_logger().info(
-            f'GNSS lat={msg.latitude:.8f}, lon={msg.longitude:.8f} -> '
-            f'map x={map_point.x:.3f}, y={map_point.y:.3f} | '
-            f'nearest lanelet id={nearest_lanelet.id}, dist={nearest_dist:.3f}'
+            f'Received goal_pose: x={msg.pose.position.x:.3f}, '
+            f'y={msg.pose.position.y:.3f}, z={msg.pose.position.z:.3f} | '
+            f'nearest goal lanelet id={nearest_lanelet.id}, dist={nearest_dist:.3f}'
         )
 
 
