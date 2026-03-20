@@ -37,7 +37,7 @@ class PIDController(LongitudinalController):
         self.first_run = True
 
 class ADRCController(LongitudinalController):
-    def __init__(self, order=1, delta=0.05, b0=1.0, w_cl=2.0, k_eso=5.0, m_lim=(0, 255)):
+    def __init__(self, order=1, delta=0.05, b0=1, w_cl=2.0, k_eso=5.0, m_lim=(0, 255)):
         self.delta = delta # 1/20Hz = 0.05
         self.b0 = b0
         
