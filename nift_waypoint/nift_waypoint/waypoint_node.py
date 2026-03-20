@@ -10,9 +10,10 @@ from lanelet2.routing import RoutingGraph
 from sensor_msgs.msg import NavSatFix
 from rclpy.qos import qos_profile_sensor_data
 
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, Point
 from nav_msgs.msg import Path
-
+from visualization_msgs.msg import Marker, MarkerArray
+from std_msgs.msg import ColorRGBA
 
 class WaypointNode(Node):
     def __init__(self):
@@ -25,10 +26,16 @@ class WaypointNode(Node):
         self.map_file = self.get_parameter('map_file').value
         self.map_origin_lat = self.get_parameter('map_origin_lat').value
         self.map_origin_lon = self.get_parameter('map_origin_lon').value
-        self.fix_count = 0
+
         if not self.map_file:
             self.get_logger().error('map_file parameter is empty')
             raise RuntimeError('map_file parameter is empty')
+
+        self.fix_count = 0
+        self.latest_goal = None
+        self.latest_map_point = None
+        self.latest_start_lanelet = None
+        self.latest_goal_point = None
 
         self.get_logger().info(f'Loading map from: {self.map_file}')
         self.get_logger().info(
@@ -39,7 +46,7 @@ class WaypointNode(Node):
         self.projector = UtmProjector(origin)
 
         self.lanelet_map = lanelet2.io.load(self.map_file, self.projector)
-        
+
         self.traffic_rules = lanelet2.traffic_rules.create(
             Locations.Germany,
             Participants.Vehicle
@@ -56,39 +63,64 @@ class WaypointNode(Node):
             self.fix_callback,
             qos_profile_sensor_data
         )
-        self.latest_goal = None
+
         self.sub_goal = self.create_subscription(
             PoseStamped,
             '/goal_pose',
             self.goal_callback,
             10
         )
+
         self.path_pub = self.create_publisher(
             Path,
             '/planned_path',
             10
         )
+        self.map_marker_pub = self.create_publisher(
+            MarkerArray,
+            '/lanelet_map_markers',
+            1
+        )
+
+        self.start_goal_marker_pub = self.create_publisher(
+            MarkerArray,
+            '/start_goal_markers',
+            10
+        )
+
+        self.route_marker_pub = self.create_publisher(
+            MarkerArray,
+            '/navigation_waypoints',
+            10
+        )
+        self.publish_map_markers()
+        #self.map_timer = self.create_timer(1.0, self.publish_map_markers)
 
     def fix_callback(self, msg: NavSatFix):
         gps_point = lanelet2.core.GPSPoint(msg.latitude, msg.longitude, msg.altitude)
         map_point = self.projector.forward(gps_point)
+        self.latest_map_point = map_point
 
         query_pt = lanelet2.core.BasicPoint2d(map_point.x, map_point.y)
         nearest = lanelet2.geometry.findNearest(self.lanelet_map.laneletLayer, query_pt, 1)
 
         if len(nearest) == 0:
-            self.get_logger().warn('No nearest lanelet found')
+            self.latest_start_lanelet = None
+            self.get_logger().warn('No nearest start lanelet found')
             return
 
         nearest_dist, nearest_lanelet = nearest[0]
+        self.latest_start_lanelet = nearest_lanelet
+        self.publish_start_goal_markers()
 
         self.fix_count += 1
         if self.fix_count % 10 == 0:
             self.get_logger().info(
                 f'GNSS lat={msg.latitude:.8f}, lon={msg.longitude:.8f} -> '
                 f'map x={map_point.x:.3f}, y={map_point.y:.3f} | '
-                f'nearest lanelet id={nearest_lanelet.id}, dist={nearest_dist:.3f}'
+                f'start lanelet id={nearest_lanelet.id}, dist={nearest_dist:.3f}'
             )
+
     def goal_callback(self, msg: PoseStamped):
         self.latest_goal = msg
 
@@ -96,6 +128,8 @@ class WaypointNode(Node):
             msg.pose.position.x,
             msg.pose.position.y
         )
+        self.latest_goal_point = goal_pt
+
         nearest = lanelet2.geometry.findNearest(
             self.lanelet_map.laneletLayer,
             goal_pt,
@@ -103,20 +137,250 @@ class WaypointNode(Node):
         )
 
         if len(nearest) == 0:
-            self.get_logger().warn(
-                f'Received goal_pose: x={msg.pose.position.x:.3f}, '
-                f'y={msg.pose.position.y:.3f}, but no nearest lanelet found'
-            )
+            self.get_logger().warn('No nearest goal lanelet found')
             return
 
-        nearest_dist, nearest_lanelet = nearest[0]
+        goal_dist, goal_lanelet = nearest[0]
+        self.publish_start_goal_markers()
 
         self.get_logger().info(
             f'Received goal_pose: x={msg.pose.position.x:.3f}, '
             f'y={msg.pose.position.y:.3f}, z={msg.pose.position.z:.3f} | '
-            f'nearest goal lanelet id={nearest_lanelet.id}, dist={nearest_dist:.3f}'
+            f'goal lanelet id={goal_lanelet.id}, dist={goal_dist:.3f}'
         )
 
+        if self.latest_start_lanelet is None:
+            self.get_logger().warn('Cannot plan route yet: no valid GNSS/start lanelet')
+            return
+
+        self.plan_and_publish(self.latest_start_lanelet, goal_lanelet)
+
+    def plan_and_publish(self, start_lanelet, goal_lanelet):
+        if start_lanelet.id == goal_lanelet.id:
+            self.get_logger().warn('Start and goal are on the same lanelet')
+            path_msg = self.build_path_from_lanelets([start_lanelet])
+            self.path_pub.publish(path_msg)
+            self.publish_route_markers(path_msg)
+            self.get_logger().info(f'Published planned_path with {len(path_msg.poses)} poses')
+            return
+
+        route = self.routing_graph.getRoute(start_lanelet, goal_lanelet, 0)
+
+        if route is None:
+            self.clear_route_markers()
+            self.get_logger().warn(
+                f'No route found from lanelet {start_lanelet.id} to {goal_lanelet.id}'
+            )
+            return
+
+        shortest_path = route.shortestPath()
+
+        if shortest_path is None or len(shortest_path) == 0:
+            self.get_logger().warn('Route found, but shortestPath is empty')
+            self.clear_route_markers()
+            return
+
+        lanelets = list(shortest_path)
+        self.get_logger().info(
+            f'Route found: {len(lanelets)} lanelets '
+            f'from {start_lanelet.id} to {goal_lanelet.id}'
+        )
+
+        path_msg = self.build_path_from_lanelets(lanelets)
+        self.path_pub.publish(path_msg)
+        self.publish_route_markers(path_msg)
+        self.get_logger().info(f'Published planned_path with {len(path_msg.poses)} poses')
+
+    def build_path_from_lanelets(self, lanelets):
+        path_msg = Path()
+        path_msg.header.stamp = self.get_clock().now().to_msg()
+        path_msg.header.frame_id = 'map'
+
+        first_point = True
+
+        for ll in lanelets:
+            centerline = ll.centerline
+
+            for pt in centerline:
+                # 避免相鄰 lanelet 重複塞同一個交界點
+                if (not first_point and len(path_msg.poses) > 0):
+                    last_pose = path_msg.poses[-1]
+                    if abs(last_pose.pose.position.x - pt.x) < 1e-6 and \
+                       abs(last_pose.pose.position.y - pt.y) < 1e-6:
+                        continue
+
+                pose = PoseStamped()
+                pose.header = path_msg.header
+                pose.pose.position.x = pt.x
+                pose.pose.position.y = pt.y
+                pose.pose.position.z = 0.0
+                pose.pose.orientation.w = 1.0
+
+                path_msg.poses.append(pose)
+                first_point = False
+
+        return path_msg
+    def publish_map_markers(self):
+        marker_array = MarkerArray()
+
+        marker = Marker()
+        marker.header.frame_id = 'map'
+        marker.header.stamp = self.get_clock().now().to_msg()
+        marker.ns = 'lanelet_map'
+        marker.id = 0
+        marker.type = Marker.LINE_LIST
+        marker.action = Marker.ADD
+        marker.pose.orientation.w = 1.0
+        marker.scale.x = 0.15
+        marker.color = ColorRGBA(r=0.7, g=0.7, b=0.7, a=1.0)
+
+        for ll in self.lanelet_map.laneletLayer:
+            centerline = ll.centerline
+            pts = list(centerline)
+
+            for i in range(len(pts) - 1):
+                p1 = Point()
+                p1.x = pts[i].x
+                p1.y = pts[i].y
+                p1.z = 0.0
+
+                p2 = Point()
+                p2.x = pts[i + 1].x
+                p2.y = pts[i + 1].y
+                p2.z = 0.0
+
+                marker.points.append(p1)
+                marker.points.append(p2)
+
+        marker_array.markers.append(marker)
+        self.map_marker_pub.publish(marker_array)
+        self.get_logger().info(
+            f'Published lanelet_map_markers with {len(marker.points) // 2} segments'
+        )
+    def publish_start_goal_markers(self):
+        marker_array = MarkerArray()
+
+        # 刪除舊 marker
+        delete_marker = Marker()
+        delete_marker.header.frame_id = 'map'
+        delete_marker.header.stamp = self.get_clock().now().to_msg()
+        delete_marker.ns = 'start_goal'
+        delete_marker.id = 0
+        delete_marker.action = Marker.DELETEALL
+        marker_array.markers.append(delete_marker)
+
+        marker_id = 1
+
+        # Start marker
+        if self.latest_map_point is not None:
+            start_marker = Marker()
+            start_marker.header.frame_id = 'map'
+            start_marker.header.stamp = self.get_clock().now().to_msg()
+            start_marker.ns = 'start_goal'
+            start_marker.id = marker_id
+            start_marker.type = Marker.SPHERE
+            start_marker.action = Marker.ADD
+            start_marker.pose.position.x = self.latest_map_point.x
+            start_marker.pose.position.y = self.latest_map_point.y
+            start_marker.pose.position.z = 0.5
+            start_marker.pose.orientation.w = 1.0
+            start_marker.scale.x = 1.2
+            start_marker.scale.y = 1.2
+            start_marker.scale.z = 1.2
+            start_marker.color = ColorRGBA(r=0.0, g=1.0, b=0.0, a=1.0)
+            marker_array.markers.append(start_marker)
+            marker_id += 1
+
+        # Goal marker
+        if self.latest_goal_point is not None:
+            goal_marker = Marker()
+            goal_marker.header.frame_id = 'map'
+            goal_marker.header.stamp = self.get_clock().now().to_msg()
+            goal_marker.ns = 'start_goal'
+            goal_marker.id = marker_id
+            goal_marker.type = Marker.SPHERE
+            goal_marker.action = Marker.ADD
+            goal_marker.pose.position.x = self.latest_goal_point.x
+            goal_marker.pose.position.y = self.latest_goal_point.y
+            goal_marker.pose.position.z = 0.5
+            goal_marker.pose.orientation.w = 1.0
+            goal_marker.scale.x = 1.2
+            goal_marker.scale.y = 1.2
+            goal_marker.scale.z = 1.2
+            goal_marker.color = ColorRGBA(r=1.0, g=0.0, b=0.0, a=1.0)
+            marker_array.markers.append(goal_marker)
+
+        self.start_goal_marker_pub.publish(marker_array)
+
+    def publish_route_markers(self, path_msg):
+        marker_array = MarkerArray()
+
+        # 清掉舊 route marker
+        delete_marker = Marker()
+        delete_marker.header.frame_id = 'map'
+        delete_marker.header.stamp = self.get_clock().now().to_msg()
+        delete_marker.ns = 'route'
+        delete_marker.id = 0
+        delete_marker.action = Marker.DELETEALL
+        marker_array.markers.append(delete_marker)
+
+        # 路線折線
+        line_marker = Marker()
+        line_marker.header.frame_id = 'map'
+        line_marker.header.stamp = self.get_clock().now().to_msg()
+        line_marker.ns = 'route'
+        line_marker.id = 1
+        line_marker.type = Marker.LINE_STRIP
+        line_marker.action = Marker.ADD
+        line_marker.pose.orientation.w = 1.0
+        line_marker.scale.x = 0.4
+        line_marker.color = ColorRGBA(r=1.0, g=1.0, b=0.0, a=1.0)
+
+        for pose in path_msg.poses:
+            p = Point()
+            p.x = pose.pose.position.x
+            p.y = pose.pose.position.y
+            p.z = 0.2
+            line_marker.points.append(p)
+
+        marker_array.markers.append(line_marker)
+
+        # 路線點
+        point_marker = Marker()
+        point_marker.header.frame_id = 'map'
+        point_marker.header.stamp = self.get_clock().now().to_msg()
+        point_marker.ns = 'route'
+        point_marker.id = 2
+        point_marker.type = Marker.SPHERE_LIST
+        point_marker.action = Marker.ADD
+        point_marker.pose.orientation.w = 1.0
+        point_marker.scale.x = 0.6
+        point_marker.scale.y = 0.6
+        point_marker.scale.z = 0.6
+        point_marker.color = ColorRGBA(r=0.0, g=0.5, b=1.0, a=1.0)
+
+        for pose in path_msg.poses:
+            p = Point()
+            p.x = pose.pose.position.x
+            p.y = pose.pose.position.y
+            p.z = 0.2
+            point_marker.points.append(p)
+
+        marker_array.markers.append(point_marker)
+
+        self.route_marker_pub.publish(marker_array)
+    def clear_route_markers(self):
+        marker_array = MarkerArray()
+
+        delete_marker = Marker()
+        delete_marker.header.frame_id = 'map'
+        delete_marker.header.stamp = self.get_clock().now().to_msg()
+        delete_marker.ns = 'route'
+        delete_marker.id = 0
+        delete_marker.action = Marker.DELETEALL
+
+        marker_array.markers.append(delete_marker)
+        self.route_marker_pub.publish(marker_array)
 
 def main(args=None):
     rclpy.init(args=args)
