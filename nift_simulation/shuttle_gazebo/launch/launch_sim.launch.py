@@ -66,6 +66,14 @@ def generate_launch_description():
         parameters=[{'use_sim_time': use_sim_time_config}]
     )
 
+    initialpose_teleport = Node(
+        package='shuttle_gazebo',
+        executable='initialpose_teleport.py',
+        name='initialpose_teleport',
+        output='screen',
+        parameters=[{'use_sim_time': use_sim_time_config}]
+    )
+
     spawn_entity = Node(
         package='gazebo_ros',
         executable='spawn_entity.py',
@@ -115,5 +123,6 @@ def generate_launch_description():
         rviz,
         node_robot_state_publisher,
         static_map_to_odom,
+        initialpose_teleport,
         spawn_entity,
     ])

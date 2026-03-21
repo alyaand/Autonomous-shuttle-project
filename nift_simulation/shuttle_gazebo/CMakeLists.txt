@@ -31,6 +31,7 @@ install(DIRECTORY
 
 # Install the python script
 install(PROGRAMS
+  src/initialpose_teleport.py
   src/waypoint_visualizer.py
   DESTINATION lib/${PROJECT_NAME}
 )
