@@ -7,10 +7,10 @@ from rclpy.qos import qos_profile_sensor_data
 
 from can_msgs.msg import Frame   # from the can_msgs package
 from geometry_msgs.msg import TwistStamped
+from geometry_msgs.msg import Vector3   # for tuning params
+
 from nift_control.can_node import Gear, set_command, set_estop
 from nift_control.implementations import *
-import numpy as np
-from geometry_msgs.msg import Vector3   # for tuning params
 
 # Constants
 CONTROL_FREQUENCY = 20      # [Hz]
@@ -26,9 +26,10 @@ class ControlNode(Node):
         #=====================================================#
         self.controller = ADRCController(
             delta=1.0/CONTROL_FREQUENCY, 
-            b0=0.5,   # Tuning: System gain
-            w_cl=2.0, # Tuning: Controller bandwidth
-            k_eso=5.0 # Tuning: Observer bandwidth ratio
+            b0=0.5,   # Tuning: System gain TODO decrease it second
+            w_cl=2.0, # Tuning: Controller bandwidth TODO increase this first
+            k_eso=5.0, # Tuning: Observer bandwidth ratio 
+            m_lim=(-255, 255)
         )
             # PIDController(kp=2000.0, ki=0.0, kd=200)
         #=====================================================#
@@ -57,7 +58,13 @@ class ControlNode(Node):
 
     #==================== CALLBACK FUNCTIONS ========================#
     def gps_vel_callback(self, msg: TwistStamped):
-        self.current_speed = msg.twist.linear.x
+        speed = msg.twist.linear.x
+
+        # Artificially flip the sign if we are in REVERSE so the math works
+        if self.bridge.state == VehicleState.REVERSE:
+            self.current_speed = -abs(speed)
+        else:
+            self.current_speed = abs(speed)
 
     def control_callback(self, msg_in: TwistStamped):
         self.last_control_time = self.get_clock().now()
@@ -69,6 +76,9 @@ class ControlNode(Node):
         if self.state == 'estop':
             self.trigger_estop()
 
+    # ===================================#
+    # TODO: Remove this after fine-tuning
+    # ===================================#
     def tune_callback(self, msg: Vector3):
         # msg.x = b0, msg.y = w_cl, msg.z = k_eso
         self.get_logger().info(f"Live Tuning Received -> b0: {msg.x:.2f}, w_cl: {msg.y:.2f}, k_eso: {msg.z:.2f}")
@@ -82,7 +92,8 @@ class ControlNode(Node):
             delta=1.0/CONTROL_FREQUENCY, 
             b0=msg.x,   
             w_cl=msg.y, 
-            k_eso=msg.z 
+            k_eso=msg.z,
+            m_lim=(-255, 255)
         )
         
         # Port over the old state to ensure a "bumpless" transfer
@@ -110,7 +121,7 @@ class ControlNode(Node):
         u = self.controller.compute(self.current_speed, self.desired_speed, dt)
 
         # Setting throttle, brake, and gear
-        gear, brake, throttle = self.bridge.map_signals(u, self.desired_speed)
+        gear, brake, throttle = self.bridge.map_signals(u, self.desired_speed, self.current_speed)
         
         # Publish frame
         self.publish_can_frame(gear, brake, throttle)
@@ -125,6 +136,7 @@ class ControlNode(Node):
         cmd = set_estop(time=self.get_clock().now().to_msg())
         self.pub.publish(cmd)
         self.controller.reset()
+        self.bridge.reset()
     
     def trigger_stop_and_silence(self):
         """Sends a single Neutral/Brake command before going silent."""

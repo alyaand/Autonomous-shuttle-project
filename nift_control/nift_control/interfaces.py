@@ -11,6 +11,10 @@ class LongitudinalController(ABC):
 
 class VehicleBridge(ABC):
     @abstractmethod
-    def map_signals(self, u: float, target_speed: float):
+    def map_signals(self, u: float, target_speed: float, current_speed: float):
         """Converts control signal 'u' to (gear, brake, throttle)."""
+        pass
+
+    @abstractmethod
+    def reset(self):
         pass

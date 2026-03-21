@@ -1,6 +1,23 @@
 import numpy as np
 from nift_control.can_node import Gear
 from .interfaces import LongitudinalController, VehicleBridge
+from enum import Enum
+
+class VehicleState(Enum):
+    STANDBY = 0
+    FORWARD = 1
+    REVERSE = 2
+    BRAKING_TO_REVERSE = 3
+    BRAKING_TO_FORWARD = 4
+
+__all__ = [
+    "PIDController",
+    "ADRCController",
+    "ConstantController",
+    "SimpleVehicleBridge",
+    "NiftVehicleBridge",
+    "VehicleState"
+]
 
 #===============================================#
 #============== CONTROLLER CLASS ===============#
@@ -39,7 +56,7 @@ class PIDController(LongitudinalController):
         self.first_run = True
 
 class ADRCController(LongitudinalController):
-    def __init__(self, delta=0.05, b0=1, w_cl=2.0, k_eso=5.0, m_lim=(0, 255)):
+    def __init__(self, delta=0.05, b0=1, w_cl=2.0, k_eso=5.0, m_lim=(-255, 255)):
         """
         Initialize the Active Disturbance Rejection Controller (ADRC).
 
@@ -135,10 +152,9 @@ class ConstantController(LongitudinalController):
 #===============================================#
 #============== ACTUATOR BRIDGE ================#
 #===============================================#
-
-class NiftVehicleBridge(VehicleBridge):
+class SimpleVehicleBridge(VehicleBridge):
     """Specific mapping for the NIFT CAN hardware."""
-    def map_signals(self, u, target_speed):
+    def map_signals(self, u, target_speed, current_speed):
         if u >= 0:
             throttle = int(np.clip(u, 0, 255))
             brake = 0
@@ -149,3 +165,91 @@ class NiftVehicleBridge(VehicleBridge):
             brake = int(np.clip(abs(u), 0, 255))
             gear = Gear.FORWARD # Keep gear engaged while braking for engine braking/control
         return gear, brake, throttle
+    
+    def reset(self):
+        pass
+    
+class NiftVehicleBridge(VehicleBridge):
+    def __init__(self):
+        self.state = VehicleState.STANDBY
+        self.zero_speed_tolerance = 0.1  # m/s (speed at which we consider the vehicle "stopped")
+
+    def map_signals(self, u, target_speed, current_speed):
+        """
+        Maps the ADRC control effort (u) to physical gear, brake, and throttle,
+        guarded by a Finite State Machine.
+        """
+        
+        # ==========================================
+        # 1. STATE MACHINE TRANSITIONS
+        # ==========================================
+        is_stopped = abs(current_speed) <= self.zero_speed_tolerance
+        
+        if self.state == VehicleState.STANDBY:
+            if target_speed > self.zero_speed_tolerance:
+                self.state = VehicleState.FORWARD
+            elif target_speed < -self.zero_speed_tolerance:
+                self.state = VehicleState.REVERSE
+
+        elif self.state == VehicleState.FORWARD:
+            if target_speed < -self.zero_speed_tolerance:
+                self.state = VehicleState.BRAKING_TO_REVERSE
+            elif abs(target_speed) <= self.zero_speed_tolerance and is_stopped:
+                self.state = VehicleState.STANDBY
+
+        elif self.state == VehicleState.REVERSE:
+            if target_speed > self.zero_speed_tolerance:
+                self.state = VehicleState.BRAKING_TO_FORWARD
+            elif abs(target_speed) <= self.zero_speed_tolerance and is_stopped:
+                self.state = VehicleState.STANDBY
+
+        elif self.state == VehicleState.BRAKING_TO_REVERSE:
+            if is_stopped:
+                self.state = VehicleState.REVERSE
+            elif target_speed >= 0: # User changed mind back to forward/stop
+                self.state = VehicleState.FORWARD
+
+        elif self.state == VehicleState.BRAKING_TO_FORWARD:
+            if is_stopped:
+                self.state = VehicleState.FORWARD
+            elif target_speed <= 0: # User changed mind back to reverse/stop
+                self.state = VehicleState.REVERSE
+
+        # ==========================================
+        # 2. MAP 'u' TO HARDWARE BASED ON STATE
+        # ==========================================
+        throttle = 0
+        brake = 0
+        gear = Gear.NEUTRAL
+
+        if self.state in [VehicleState.FORWARD, VehicleState.BRAKING_TO_REVERSE]:
+            # Moving forward: u > 0 is push forward, u < 0 is brake
+            gear = Gear.FORWARD
+            if u > 0 and self.state == VehicleState.FORWARD:
+                throttle = int(np.clip(u, 0, 255))
+            else:
+                brake = int(np.clip(abs(u), 0, 255))
+                # Safety: If we are actively trying to shift to reverse, ensure minimum braking
+                if self.state == VehicleState.BRAKING_TO_REVERSE:
+                    brake = max(brake, 50) 
+
+        elif self.state in [VehicleState.REVERSE, VehicleState.BRAKING_TO_FORWARD]:
+            # Moving backward: u < 0 is push backward, u > 0 is brake
+            gear = Gear.REVERSE
+            if u < 0 and self.state == VehicleState.REVERSE:
+                throttle = int(np.clip(abs(u), 0, 255))
+            else:
+                brake = int(np.clip(u, 0, 255))
+                if self.state == VehicleState.BRAKING_TO_FORWARD:
+                    brake = max(brake, 50)
+
+        elif self.state == VehicleState.STANDBY:
+            gear = Gear.NEUTRAL
+            brake = int(np.clip(abs(u), 0, 255))
+            # Safety: Ensure vehicle doesn't roll away in neutral
+            brake = max(brake, 50) 
+
+        return gear, brake, throttle
+    
+    def reset(self):
+        self.state = VehicleState.STANDBY
