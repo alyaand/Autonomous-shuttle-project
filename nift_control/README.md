@@ -58,3 +58,4 @@ data:
 Source:
 - [Carla ackermann control node](https://github.com/carla-simulator/ros-bridge/blob/master/carla_ackermann_control/src/carla_ackermann_control/carla_ackermann_control_node.py)
 - [Self driving vehicle control](https://github.com/ahmedmoawad124/Self-Driving-Vehicle-Control/tree/master)
+- [ADRC Python Implementation](https://github.com/onguntoglu/pyadrc)
