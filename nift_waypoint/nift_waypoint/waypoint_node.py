@@ -189,9 +189,7 @@ class WaypointNode(Node):
             f'Subscribing to GNSS on {self.fix_topic} and odom on {self.odom_topic}; '
             f'publishing map-centered markers; use /initialpose to override the auto start; '
             f'path downsample stride={self.path_downsample_stride}; '
-            f'planning min radius={self.planning_min_turn_radius_m:.2f} m '
-            f'(relaxed {self.relaxed_turn_radius_m:.2f} m, '
-            f'vehicle limit {self.vehicle_min_turn_radius_m:.2f} m)'
+            'route mode=lanelet shortest_path'
         )
 
         self.publish_map_markers()
@@ -398,99 +396,19 @@ class WaypointNode(Node):
         )
 
     def find_feasible_lanelet_path(self, start_lanelet, goal_lanelet):
-        strict_threshold = max(self.planning_min_turn_radius_m, self.relaxed_turn_radius_m)
-        relaxed_threshold = self.relaxed_turn_radius_m
-
         if start_lanelet.id == goal_lanelet.id:
-            lanelets = [start_lanelet]
-            feasible, min_radius = self.is_lanelet_path_feasible(lanelets, strict_threshold)
-            if feasible:
-                return lanelets, (
-                    'Using same-lanelet route under strict turn-radius check; '
-                    f'min radius {self._format_radius(min_radius)}'
-                )
-            feasible, relaxed_min_radius = self.is_lanelet_path_feasible(lanelets, relaxed_threshold)
-            if feasible:
-                return lanelets, (
-                    'Using same-lanelet route after relaxed turn-radius check; '
-                    f'min radius {self._format_radius(relaxed_min_radius)}'
-                )
-            return None, (
-                'Start and goal are on the same lanelet but the trimmed segment is too sharp even '
-                f'after relaxed checking; min radius {self._format_radius(relaxed_min_radius)} < '
-                f'{relaxed_threshold:.2f} m'
-            )
+            return [start_lanelet], 'Using same-lanelet route'
 
         route = self.routing_graph.getRoute(start_lanelet, goal_lanelet, 0)
         if route is None:
-            self.get_logger().warn(
-                'lanelet2 shortest-path lookup returned no route; searching alternatives directly'
-            )
-            strict_lanelets, strict_summary = self.search_alternative_feasible_path(
-                start_lanelet, goal_lanelet, strict_threshold, 'strict'
-            )
-            if strict_lanelets:
-                return strict_lanelets, strict_summary
-            return self.search_alternative_feasible_path(
-                start_lanelet, goal_lanelet, relaxed_threshold, 'relaxed'
-            )
+            return None, 'lanelet2 shortest-path lookup returned no route'
 
         shortest_path = route.shortestPath()
         if shortest_path is None or len(shortest_path) == 0:
-            self.get_logger().warn(
-                'lanelet2 shortestPath() returned no lanelets; searching alternatives directly'
-            )
-            strict_lanelets, strict_summary = self.search_alternative_feasible_path(
-                start_lanelet, goal_lanelet, strict_threshold, 'strict'
-            )
-            if strict_lanelets:
-                return strict_lanelets, strict_summary
-            return self.search_alternative_feasible_path(
-                start_lanelet, goal_lanelet, relaxed_threshold, 'relaxed'
-            )
+            return None, 'lanelet2 shortestPath() returned no lanelets'
 
         shortest_lanelets = list(shortest_path)
-        feasible, min_radius = self.is_lanelet_path_feasible(shortest_lanelets, strict_threshold)
-        if feasible:
-            return shortest_lanelets, (
-                f'Using shortest route with {len(shortest_lanelets)} lanelets under strict check; '
-                f'min radius {self._format_radius(min_radius)}'
-            )
-
-        self.get_logger().warn(
-            'Shortest route rejected by strict turn-radius feasibility check: '
-            f'min radius {self._format_radius(min_radius)} < '
-            f'{strict_threshold:.2f} m'
-        )
-        strict_lanelets, strict_summary = self.search_alternative_feasible_path(
-            start_lanelet, goal_lanelet, strict_threshold, 'strict'
-        )
-        if strict_lanelets:
-            return strict_lanelets, strict_summary
-
-        relaxed_shortest_ok, relaxed_shortest_radius = self.is_lanelet_path_feasible(
-            shortest_lanelets,
-            relaxed_threshold,
-        )
-        if relaxed_shortest_ok:
-            self.get_logger().warn(
-                'Using shortest route after relaxing the turn-radius threshold: '
-                f'min radius {self._format_radius(relaxed_shortest_radius)} >= '
-                f'{relaxed_threshold:.2f} m'
-            )
-            return shortest_lanelets, (
-                f'Using shortest route after relaxed check; {len(shortest_lanelets)} lanelets; '
-                f'min radius {self._format_radius(relaxed_shortest_radius)}'
-            )
-
-        self.get_logger().warn(
-            'Shortest route also failed relaxed turn-radius check: '
-            f'min radius {self._format_radius(relaxed_shortest_radius)} < '
-            f'{relaxed_threshold:.2f} m'
-        )
-        return self.search_alternative_feasible_path(
-            start_lanelet, goal_lanelet, relaxed_threshold, 'relaxed'
-        )
+        return shortest_lanelets, f'Using shortest route with {len(shortest_lanelets)} lanelets'
 
     def search_alternative_feasible_path(
         self,
