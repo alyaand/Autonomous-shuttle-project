@@ -5,9 +5,6 @@ from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from nav_msgs.msg import Path
 from visualization_msgs.msg import Marker
-from tf2_ros import TransformException
-from tf2_ros.buffer import Buffer
-from tf2_ros.transform_listener import TransformListener
 import math
 import numpy as np
 from .navigation_utils import NavAlgos
@@ -23,19 +20,18 @@ class WaypointFollowerGlobal(Node):
     def __init__(self):
         super().__init__('waypoint_follower_global')
 
-        # TF Setup
-        self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self)
-
         path_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
             depth=1,
             reliability=ReliabilityPolicy.RELIABLE,
             durability=DurabilityPolicy.TRANSIENT_LOCAL,
         )
+
+        self.declare_parameter('odom_topic', '/ackermann_like_controller/odom')
+        self.odom_topic = self.get_parameter('odom_topic').value
         
         # Publishers and Subscribers
-        self.odom_sub = self.create_subscription(Odometry, '/odometry/global', self.velocity_callback, 10)
+        self.odom_sub = self.create_subscription(Odometry, self.odom_topic, self.odom_callback, 10)
         self.path_sub = self.create_subscription(Path, '/planned_path', self.path_callback, path_qos)
         self.cmd_pub = self.create_publisher(Twist, '/ackermann_like_controller/cmd_vel', 10)
         self.marker_pub = self.create_publisher(Marker, '/waypoint_target_marker', 10)
@@ -52,13 +48,14 @@ class WaypointFollowerGlobal(Node):
         self.curr_yaw = 0.0
         self.curr_vel = 0.0
         self.goal_reached = False
-        self.has_global_odom_pose = False
+        self.has_odom_pose = False
         
         self.timer = self.create_timer(0.1, self.control_loop)
-        self.get_logger().info('Waiting for dynamic paths on /planned_path')
+        self.get_logger().info(
+            f'Waiting for dynamic paths on /planned_path and odometry on {self.odom_topic}'
+        )
 
-    def velocity_callback(self, msg):
-        # Use the global odometry as a fallback pose source until TF is ready.
+    def odom_callback(self, msg):
         self.curr_vel = msg.twist.twist.linear.x
         self.curr_x = msg.pose.pose.position.x
         self.curr_y = msg.pose.pose.position.y
@@ -68,7 +65,7 @@ class WaypointFollowerGlobal(Node):
             2 * (q.w * q.z + q.x * q.y),
             1 - 2 * (q.y * q.y + q.z * q.z)
         )
-        self.has_global_odom_pose = True
+        self.has_odom_pose = True
 
     def path_callback(self, msg: Path):
         if len(msg.poses) < 2:
@@ -84,30 +81,12 @@ class WaypointFollowerGlobal(Node):
         self.get_logger().info(f'Received new planned_path with {len(self.waypoints)} waypoints')
 
     def get_robot_pose(self):
-        """
-        Look up the current position of the robot in the MAP frame.
-        This automatically handles the GPS + Odom fusion.
-        """
-        try:
-            # Look up transform from 'map' to 'base_link'
-            now = rclpy.time.Time()
-            trans = self.tf_buffer.lookup_transform('map', 'base_link', now)
-            
-            self.curr_x = trans.transform.translation.x
-            self.curr_y = trans.transform.translation.y
-            
-            # Convert Quaternion to Yaw
-            q = trans.transform.rotation
-            self.curr_yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
+        if self.has_odom_pose:
             return True
-        except TransformException as ex:
-            if self.has_global_odom_pose:
-                return True
-            self.get_logger().info(f'Could not transform map to base_link: {ex}')
-            return False
+        self.get_logger().info(f'Waiting for odometry on {self.odom_topic}')
+        return False
 
     def control_loop(self):
-        # Update pose from TF instead of Odom topic
         if not self.get_robot_pose():
             return
 
