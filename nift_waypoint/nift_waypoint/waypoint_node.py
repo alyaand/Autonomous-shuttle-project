@@ -17,7 +17,7 @@ from lanelet2.routing import RoutingGraph
 from sensor_msgs.msg import NavSatFix
 
 from geometry_msgs.msg import PoseStamped, Point, PoseWithCovarianceStamped
-from nav_msgs.msg import Path
+from nav_msgs.msg import Odometry, Path
 from visualization_msgs.msg import Marker, MarkerArray
 from std_msgs.msg import ColorRGBA
 
@@ -29,6 +29,7 @@ class WaypointNode(Node):
         self.declare_parameter('map_origin_lat', 42.3005)
         self.declare_parameter('map_origin_lon', -83.6987)
         self.declare_parameter('fix_topic', '/gnss/fix')
+        self.declare_parameter('odom_topic', '/ackermann_like_controller/odom')
         self.declare_parameter('map_publish_period_s', 1.0)
         self.declare_parameter('auto_align_to_first_fix', True)
 
@@ -36,6 +37,7 @@ class WaypointNode(Node):
         self.map_origin_lat = self.get_parameter('map_origin_lat').value
         self.map_origin_lon = self.get_parameter('map_origin_lon').value
         self.fix_topic = self.get_parameter('fix_topic').value
+        self.odom_topic = self.get_parameter('odom_topic').value
         self.map_publish_period_s = self.get_parameter('map_publish_period_s').value
         self.auto_align_to_first_fix = self.get_parameter('auto_align_to_first_fix').value
 
@@ -44,6 +46,7 @@ class WaypointNode(Node):
             raise RuntimeError('map_file parameter is empty')
 
         self.fix_count = 0
+        self.odom_count = 0
         self.latest_goal = None
         self.latest_map_point_local = None
         self.latest_start_lanelet = None
@@ -92,6 +95,12 @@ class WaypointNode(Node):
             self.fix_callback,
             qos_profile_sensor_data
         )
+        self.sub_odom = self.create_subscription(
+            Odometry,
+            self.odom_topic,
+            self.odom_callback,
+            10
+        )
 
         self.sub_goal = self.create_subscription(
             PoseStamped,
@@ -130,8 +139,8 @@ class WaypointNode(Node):
         )
 
         self.get_logger().info(
-            f'Subscribing to position fixes on {self.fix_topic}; '
-            f'publishing map-centered markers; use /initialpose for manual start'
+            f'Subscribing to GNSS on {self.fix_topic} and odom on {self.odom_topic}; '
+            f'publishing map-centered markers; use /initialpose to override the auto start'
         )
 
         self.publish_map_markers()
@@ -178,6 +187,47 @@ class WaypointNode(Node):
                 f'y={self.latest_map_point_local.y:.3f} | '
                 f'start lanelet id={nearest_lanelet.id}, dist={nearest_dist:.3f}'
             )
+
+    def odom_callback(self, msg: Odometry):
+        if self.manual_start_selected:
+            return
+
+        start_x = msg.pose.pose.position.x
+        start_y = msg.pose.pose.position.y
+
+        self.latest_map_point_local = lanelet2.core.BasicPoint2d(start_x, start_y)
+
+        start_x_abs, start_y_abs = self._display_to_lanelet_xy(start_x, start_y)
+        start_pt = lanelet2.core.BasicPoint2d(start_x_abs, start_y_abs)
+        nearest = lanelet2.geometry.findNearest(
+            self.lanelet_map.laneletLayer,
+            start_pt,
+            1
+        )
+
+        if len(nearest) == 0:
+            self.latest_start_lanelet = None
+            self.publish_start_goal_markers()
+            self.get_logger().warn('No nearest start lanelet found for vehicle odometry')
+            return
+
+        start_dist, start_lanelet = nearest[0]
+        self.latest_start_lanelet = start_lanelet
+        self.publish_start_goal_markers()
+
+        if self.odom_count == 0:
+            self.get_logger().info(
+                f'Received first vehicle odom on {self.odom_topic}: '
+                f'x={start_x:.3f}, y={start_y:.3f} | '
+                f'start lanelet id={start_lanelet.id}, dist={start_dist:.3f}'
+            )
+
+        self.odom_count += 1
+
+        if self.pending_goal_until_start and self.latest_goal is not None:
+            self.pending_goal_until_start = False
+            self.get_logger().info('Re-processing queued goal_pose after vehicle odom start update')
+            self._handle_goal(self.latest_goal)
 
     def initial_pose_callback(self, msg: PoseWithCovarianceStamped):
         start_x = msg.pose.pose.position.x
