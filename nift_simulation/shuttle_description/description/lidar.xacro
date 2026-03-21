@@ -31,7 +31,7 @@
 
         <sensor name="laser" type="ray">
             <pose> 0 0 0 0 0 0 </pose>
-            <visualize>true</visualize>
+            <visualize>false</visualize>
             <update_rate>10</update_rate>
             <ray>
                 <scan>
@@ -42,7 +42,7 @@
                         <max_angle>1.5708</max_angle>
                     </horizontal>
                     <vertical>
-                        <samples>16</samples>
+                        <samples>8</samples>
                         <resolution>1</resolution>
                         <min_angle>-0.2618</min_angle> 
                         <max_angle>0.2618</max_angle>

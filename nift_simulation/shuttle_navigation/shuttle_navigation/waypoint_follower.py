@@ -2,20 +2,26 @@ import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
+from std_msgs.msg import String
 from visualization_msgs.msg import Marker
 from tf2_ros import TransformException
 from tf2_ros.buffer import Buffer
 from tf2_ros.transform_listener import TransformListener
+from std_srvs.srv import Trigger
 import math
 import numpy as np
-from .navigation_utils import NavAlgos
+from .steering_controllers import PurePursuitController
+from .steering_controllers import SHUTTLE_WHEELBASE, SHUTTLE_MAX_STEERING_ANGLE, SHUTTLE_MAX_SPEED
 
 # Constants
-NAV_GOAL_TOLERANCE = 1.0        # [m]
 NAV_PURE_PURSUIT_LD_MIN = 4.0   # [m]
 NAV_PURE_PURSUIT_LD_MAX = 8.0   # [m]
 NAV_BASE_SPEED = 3.5            # [m/s]
 NAV_CTE_TOLERANCE = 1.5         # [m]
+
+NAV_GOAL_TOLERANCE = 1.0        # [m]
+NAV_DECEL_DISTANCE = 6.0        # [m] 
+NAV_MIN_CRAWL_SPEED = 0.5       # [m/s]
 
 class WaypointFollowerGlobal(Node):
     def __init__(self):
@@ -32,10 +38,19 @@ class WaypointFollowerGlobal(Node):
         self.odom_sub = self.create_subscription(Odometry, '/odometry/global', self.velocity_callback, 10)
         self.cmd_pub = self.create_publisher(Twist, '/ackermann_like_controller/cmd_vel', 10)
         self.marker_pub = self.create_publisher(Marker, '/waypoint_target_marker', 10)
+        self.telemetry_pub = self.create_publisher(String, '/nav_telemetry', 10)
         
         # Setting waypoints
         waypoints_flat = self.get_parameter('waypoints').value
         self.waypoints = [waypoints_flat[i:i + 2] for i in range(0, len(waypoints_flat), 2)]
+
+        # ---> INITIALIZE THE STEERING CONTROLLER <---
+        self.controller = PurePursuitController(
+            self.waypoints, 
+            NAV_PURE_PURSUIT_LD_MIN, 
+            NAV_PURE_PURSUIT_LD_MAX, 
+            NAV_BASE_SPEED
+        )
 
         # Variables for control loop
         self.current_wp_idx = 0
@@ -46,12 +61,25 @@ class WaypointFollowerGlobal(Node):
         self.curr_yaw = 0.0
         self.curr_vel = 0.0
         
+        # --- ADD NAVIGATION FLAG AND SERVICE SERVER ---
+        self.is_navigating = False
+        self.srv = self.create_service(Trigger, 'start_navigation', self.start_nav_callback)
+        self.get_logger().info("Navigation Node Ready. Waiting for '/start_navigation' service call...")
+        # Trigger cmd: ros2 service call /start_navigation std_srvs/srv/Trigger
+
         self.timer = self.create_timer(0.1, self.control_loop)
 
     def velocity_callback(self, msg):
         # We only care about the speed for the adaptive lookahead calculation
         self.curr_vel = msg.twist.twist.linear.x 
 
+    def start_nav_callback(self, request, response):
+        self.is_navigating = True
+        self.get_logger().info("Start Navigation Service Called! Initiating pure pursuit...")
+        response.success = True
+        response.message = "Navigation started successfully."
+        return response
+    
     def get_robot_pose(self):
         """
         Look up the current position of the robot in the MAP frame.
@@ -74,108 +102,73 @@ class WaypointFollowerGlobal(Node):
             return False    
 
     def control_loop(self):
-        # Update pose from TF instead of Odom topic
-        if not self.get_robot_pose():
+        # Pre-condition: service is called OR robot pose can be obtained
+        if not self.is_navigating or not self.get_robot_pose():
             return
-        
-        # Check: if the next waypoint is the last one
-        if self.current_wp_idx+1 >= len(self.waypoints) - 1:
+
+        # Compute the location of the rear of the shuttle (for pure pursuit)       
+        self.curr_x_rear = self.curr_x - (SHUTTLE_WHEELBASE / 2.0) * math.cos(self.curr_yaw)
+        self.curr_y_rear = self.curr_y - (SHUTTLE_WHEELBASE / 2.0) * math.sin(self.curr_yaw)
+
+        base_speed = NAV_BASE_SPEED
+        dist_final = 999.0 # Default dummy value
+
+        # Loop-Safe Stopping & Decelration logic
+        is_final_segment = (self.current_wp_idx >= len(self.waypoints) - 2)
+
+        if is_final_segment:
             last_wp = self.waypoints[-1]
-            dist_final = math.sqrt((last_wp[0]-self.curr_x)**2 + (last_wp[1]-self.curr_y)**2)
+            dist_final = math.hypot(last_wp[0]-self.curr_x_rear, last_wp[1]-self.curr_y_rear)
+            
+            # Stop Condition
             if dist_final < NAV_GOAL_TOLERANCE:
                 self._stop_robot()
                 self.get_logger().info("Arrived at Final Destination.")
                 self.timer.cancel()
                 return
-
-        # Compute the location of the rear of the shuttle (for pure pursuit)       
-        self.curr_x_rear = self.curr_x - (NavAlgos.SHUTTLE_WHEELBASE / 2.0) * math.cos(self.curr_yaw)
-        self.curr_y_rear = self.curr_y - (NavAlgos.SHUTTLE_WHEELBASE / 2.0) * math.sin(self.curr_yaw)
+            
+            # Deceleration Condition
+            if dist_final < NAV_DECEL_DISTANCE:
+                decel_ratio = (dist_final - NAV_GOAL_TOLERANCE) / (NAV_DECEL_DISTANCE - NAV_GOAL_TOLERANCE)
+                decel_ratio = np.clip(decel_ratio, 0.0, 1.0)
+                base_speed = NAV_MIN_CRAWL_SPEED + (NAV_BASE_SPEED - NAV_MIN_CRAWL_SPEED) * decel_ratio
         
-        # Define Adaptive Lookahead (ld)
-        speed_ratio = np.clip(abs(self.curr_vel) / NAV_BASE_SPEED, 0.0, 1.0)
-        ld = NAV_PURE_PURSUIT_LD_MIN + (NAV_PURE_PURSUIT_LD_MAX - NAV_PURE_PURSUIT_LD_MIN) * speed_ratio
-
-        # Get Interpolated Target Point and CTE, and publish the Target point on RViz
-        tx, ty, cte = self._get_lookahead_point(ld)
+        # Controller
+        steering_angle, tx, ty, ld, self.current_wp_idx = self.controller.compute_steering(
+            self.curr_x_rear, self.curr_y_rear, self.curr_yaw, self.curr_vel, self.current_wp_idx
+        )
         self.publish_marker(tx, ty)
 
-        # Run pure pursuit navigation algorithm
-        steering_angle = NavAlgos.pure_pursuit(
-            self.curr_x_rear, self.curr_y_rear,     # Use rear here
-            self.curr_yaw, tx, ty, ld
-        )
-
-        # Implement Speed Control
-        base_speed = NAV_BASE_SPEED
-        speed_factor = np.clip(1.0 - (cte / NAV_CTE_TOLERANCE), 0.5, 1.0)
-        steer_limit_factor = 1.0 - (abs(steering_angle) / NavAlgos.SHUTTLE_MAX_STEERING_ANGLE) * 0.4    # Further slow down if steering is sharp to prevent "skidding" in sim
-        target_speed = np.clip(base_speed * speed_factor * steer_limit_factor, 1.0, NavAlgos.SHUTTLE_MAX_SPEED)
-
-        # Publish speed and steering angle to the controller
-        msg = Twist()
-        msg.linear.x = target_speed
-        msg.angular.z = np.clip(steering_angle, 
-                                -NavAlgos.SHUTTLE_MAX_STEERING_ANGLE, 
-                                NavAlgos.SHUTTLE_MAX_STEERING_ANGLE)    # Clip between -15 ~ 15 degrees
-        self.cmd_pub.publish(msg)
-        
-        self.get_logger().info(f'v: {target_speed:.2f} | Ld: {ld:.2f} | CTE: {cte:.2f} | next_WP: {self.current_wp_idx+1}')
-        
-    def _get_lookahead_point(self, lookahead_dist):
-        """
-        Finds the point on the path that is 'lookahead_dist' away from (curr_x, curr_y).
-        Returns: (target_x, target_y, cross_track_error)
-        """
-        best_point = None
-        cte = 0.0
-        # Search {i}-{i+1} segment & {i+1}-{i+2} segment only
-        search_end_idx = min(self.current_wp_idx + 2, len(self.waypoints) - 1)
-
-        # Iterate through current & next path segments to find the best target point
-        for i in range(self.current_wp_idx, search_end_idx):
-            p1 = np.array(self.waypoints[i])
-            p2 = np.array(self.waypoints[i+1])
-            curr_pos = np.array([self.curr_x_rear, self.curr_y_rear])
-
-            V = p2 - p1         # Vector from P1 to P2
-            D = p1 - curr_pos   # Vector from Robot to P1
-            # Solve quadratic: |p1 + t*V - curr_pos|^2 = Ld^2
-            #                  ((V^2)t^2 + (2DV)t + (D^2 - Ld^2) = 0)
-            a = np.dot(V, V)
-            b = 2 * np.dot(D, V)
-            c = np.dot(D, D) - lookahead_dist**2
-            discriminant = b**2 - 4*a*c
-
-            if discriminant >= 0:
-                discriminant = math.sqrt(discriminant)
-                # t1 = (-b - discriminant) / (2 * a)
-                t2 = (-b + discriminant) / (2 * a)
-
-                # Check the further point (t2), ignore the point closer to p1 (t1)
-                if 0 <= t2 <= 1:
-                    best_point = p1 + t2 * V
-                    # Check: if the valid target point is on the next segment, 
-                    # Update our waypoint index progress
-                    if i > self.current_wp_idx:
-                        self.get_logger().info(f"Advancing to Segment {i}-{i+1}")
-                        self.current_wp_idx = i
-                    break
-
-        # Calculate Cross Track Error (CTE) for speed control
-        # CTE is the shortest distance from robot to the current segment
+        # ---> CALCULATE CTE IN MAIN FILE <---
         p1 = np.array(self.waypoints[self.current_wp_idx])
         p2 = np.array(self.waypoints[self.current_wp_idx+1])
         cte = abs(np.cross(p2-p1, p1-np.array([self.curr_x_rear, self.curr_y_rear]))) / np.linalg.norm(p2-p1)       
 
-        # Fallback: if no intersection (segment too short or Ld too big), 
-        # just aim for the next waypoint 
-        if best_point is None:
-            target = self.waypoints[min(self.current_wp_idx+1, len(self.waypoints)-1)]
-            return target[0], target[1], cte
+        # Implement Speed Control limits
+        speed_factor = np.clip(1.0 - (cte / NAV_CTE_TOLERANCE), 0.5, 1.0)
+        steer_limit_factor = 1.0 - (abs(steering_angle) / SHUTTLE_MAX_STEERING_ANGLE) * 0.4    
+        target_speed = np.clip(base_speed * speed_factor * steer_limit_factor, 0.0, SHUTTLE_MAX_SPEED)
 
-        return best_point[0], best_point[1], cte
-    
+        # Publish Twist
+        msg = Twist()
+        msg.linear.x = target_speed
+        msg.angular.z = np.clip(steering_angle, -SHUTTLE_MAX_STEERING_ANGLE, SHUTTLE_MAX_STEERING_ANGLE)
+        self.cmd_pub.publish(msg)
+        
+        # Log details to RViz
+        telemetry_text = (
+            f"Target V:  {target_speed:.2f} m/s\n"
+            f"Curr V:    {self.curr_vel:.2f} m/s\n"
+            f"Dist End:  {dist_final:.2f} m\n"
+            f"CTE:       {cte:.2f} m\n"
+            f"Next WP:   {self.current_wp_idx+1}\n"
+            f"Pos X:     {self.curr_x:.2f}\n"
+            f"Pos Y:     {self.curr_y:.2f}"
+        )
+        telemetry_msg = String()
+        telemetry_msg.data = telemetry_text
+        self.telemetry_pub.publish(telemetry_msg)
+
     def _stop_robot(self):
         msg = Twist()
         self.cmd_pub.publish(msg)

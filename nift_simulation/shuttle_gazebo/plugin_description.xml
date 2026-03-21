@@ -1,0 +1,7 @@
+<library path="shuttle_gazebo_rviz_plugins">
+  <class name="shuttle_gazebo/NavPanel" 
+         type="shuttle_gazebo::NavPanel" 
+         base_class_type="rviz_common::Panel">
+    <description>A panel to trigger the navigation start service.</description>
+  </class>
+</library>

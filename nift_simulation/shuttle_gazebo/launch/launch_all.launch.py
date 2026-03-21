@@ -20,15 +20,26 @@ def generate_launch_description():
         'launch_sim.launch.py'
     )
 
+    navigation_launch_path = os.path.join(
+        get_package_share_directory('shuttle_navigation'),
+        'launch',
+        'navigation.launch.py'
+    )
+
     # 2. Prepare the Include actions
-    # This is equivalent to: ros2 launch shuttle_bringup localization.launch.py
+    # ros2 launch shuttle_bringup localization.launch.py
     launch_localization = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(localization_launch_path)
     )
 
-    # This is equivalent to: ros2 launch shuttle_gazebo launch_sim.launch.py
+    # ros2 launch shuttle_gazebo launch_sim.launch.py
     launch_simulation = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(simulation_launch_path)
+    )
+    
+    # ros2 launch shuttle_navigation navigation.launch.py
+    launch_navigation = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(navigation_launch_path)
     )
 
     lidar_node = Node(
@@ -43,6 +54,7 @@ def generate_launch_description():
     ld = LaunchDescription()
     ld.add_action(launch_simulation)
     ld.add_action(launch_localization)
+    ld.add_action(launch_navigation)
     ld.add_action(lidar_node)
 
     return ld
