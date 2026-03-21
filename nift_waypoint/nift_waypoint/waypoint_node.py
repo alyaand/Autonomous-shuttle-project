@@ -362,7 +362,7 @@ class WaypointNode(Node):
         line_marker = Marker()
         line_marker.header.frame_id = 'map'
         line_marker.header.stamp = self.get_clock().now().to_msg()
-        line_marker.ns = 'waypoint_path'
+        line_marker.ns = 'lanelet_route_path'
         line_marker.id = 1
         line_marker.type = Marker.LINE_STRIP
         line_marker.action = Marker.ADD
@@ -383,7 +383,7 @@ class WaypointNode(Node):
         point_marker = Marker()
         point_marker.header.frame_id = 'map'
         point_marker.header.stamp = self.get_clock().now().to_msg()
-        point_marker.ns = 'waypoint_nodes'
+        point_marker.ns = 'lanelet_route_nodes'
         point_marker.id = 2
         point_marker.type = Marker.SPHERE_LIST
         point_marker.action = Marker.ADD

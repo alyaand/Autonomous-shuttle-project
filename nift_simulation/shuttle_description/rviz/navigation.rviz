@@ -252,8 +252,8 @@ Visualization Manager:
       Enabled: true
       Name: Route Markers
       Namespaces:
-        waypoint_nodes: true
-        waypoint_path: true
+        lanelet_route_nodes: true
+        lanelet_route_path: true
       Topic:
         Depth: 5
         Durability Policy: Volatile

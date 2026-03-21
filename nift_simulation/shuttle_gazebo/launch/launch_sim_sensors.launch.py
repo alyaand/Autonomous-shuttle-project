@@ -2,10 +2,18 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription
+from launch.actions import DeclareLaunchArgument
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
+from launch.conditions import IfCondition
 from launch_ros.actions import Node
 
 def generate_launch_description():
+    enable_lidar = DeclareLaunchArgument(
+        'enable_lidar',
+        default_value='false',
+        description='Launch shuttle_perception lidar node',
+    )
 
     # 1. Locate the launch files in their respective packages
     localization_launch_path = os.path.join(
@@ -41,7 +49,8 @@ def generate_launch_description():
         executable='lidar_node',
         name='lidar_node',
         output='screen',
-        parameters=[{'use_sim_time': True}]
+        parameters=[{'use_sim_time': True}],
+        condition=IfCondition(LaunchConfiguration('enable_lidar'))
     )
 
     waypoint_node = Node(
@@ -60,6 +69,7 @@ def generate_launch_description():
 
     # 3. Create the LaunchDescription and add the actions
     ld = LaunchDescription()
+    ld.add_action(enable_lidar)
     ld.add_action(launch_simulation)
     ld.add_action(launch_localization)
     ld.add_action(lidar_node)
