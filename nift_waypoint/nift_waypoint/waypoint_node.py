@@ -422,37 +422,44 @@ class WaypointNode(Node):
     def publish_map_markers(self):
         marker_array = MarkerArray()
 
-        marker = Marker()
-        marker.header.frame_id = 'map'
-        marker.header.stamp = self.get_clock().now().to_msg()
-        marker.ns = 'lanelet_map'
-        marker.id = 0
-        marker.type = Marker.LINE_LIST
-        marker.action = Marker.ADD
-        marker.pose.orientation.w = 1.0
-        marker.scale.x = 0.15
-        marker.color = ColorRGBA(r=0.7, g=0.7, b=0.7, a=1.0)
+        delete_marker = Marker()
+        delete_marker.header.frame_id = 'map'
+        delete_marker.header.stamp = self.get_clock().now().to_msg()
+        delete_marker.ns = 'lanelet_map'
+        delete_marker.id = 0
+        delete_marker.action = Marker.DELETEALL
+        marker_array.markers.append(delete_marker)
+
+        boundary_marker = Marker()
+        boundary_marker.header.frame_id = 'map'
+        boundary_marker.header.stamp = self.get_clock().now().to_msg()
+        boundary_marker.ns = 'lanelet_map'
+        boundary_marker.id = 1
+        boundary_marker.type = Marker.LINE_LIST
+        boundary_marker.action = Marker.ADD
+        boundary_marker.pose.orientation.w = 1.0
+        boundary_marker.scale.x = 0.12
+        boundary_marker.color = ColorRGBA(r=0.92, g=0.92, b=0.92, a=1.0)
+
+        arrow_markers = []
+        next_arrow_id = 1000
 
         for ll in self.lanelet_map.laneletLayer:
-            centerline = ll.centerline
-            pts = list(centerline)
+            self._append_linestring_segments(boundary_marker, ll.leftBound)
+            self._append_linestring_segments(boundary_marker, ll.rightBound)
 
-            for i in range(len(pts) - 1):
-                p1 = Point()
-                p1.x, p1.y = self._to_display_xy(pts[i].x, pts[i].y)
-                p1.z = 0.0
+            arrow_marker = self._make_lane_direction_arrow(ll, next_arrow_id)
+            if arrow_marker is not None:
+                arrow_markers.append(arrow_marker)
+                next_arrow_id += 1
 
-                p2 = Point()
-                p2.x, p2.y = self._to_display_xy(pts[i + 1].x, pts[i + 1].y)
-                p2.z = 0.0
-
-                marker.points.append(p1)
-                marker.points.append(p2)
-
-        marker_array.markers.append(marker)
+        marker_array.markers.append(boundary_marker)
+        marker_array.markers.extend(arrow_markers)
         self.map_marker_pub.publish(marker_array)
         self.get_logger().info(
-            f'Published lanelet_map_markers with {len(marker.points) // 2} segments'
+            'Published lanelet_map_markers with '
+            f'{len(boundary_marker.points) // 2} boundary segments and '
+            f'{len(arrow_markers)} direction arrows'
         )
     def publish_start_goal_markers(self):
         marker_array = MarkerArray()
@@ -627,6 +634,54 @@ class WaypointNode(Node):
             if abs(last_x - x) < 1e-6 and abs(last_y - y) < 1e-6:
                 return
         points.append((x, y))
+
+    def _append_linestring_segments(self, marker, linestring):
+        pts = list(linestring)
+        for idx in range(len(pts) - 1):
+            p1 = Point()
+            p1.x, p1.y = self._to_display_xy(pts[idx].x, pts[idx].y)
+            p1.z = 0.0
+
+            p2 = Point()
+            p2.x, p2.y = self._to_display_xy(pts[idx + 1].x, pts[idx + 1].y)
+            p2.z = 0.0
+
+            marker.points.append(p1)
+            marker.points.append(p2)
+
+    def _make_lane_direction_arrow(self, lanelet_obj, marker_id):
+        centerline = list(lanelet_obj.centerline)
+        if len(centerline) < 2:
+            return None
+
+        segment_index = max(0, (len(centerline) - 1) // 2)
+        start_pt = centerline[segment_index]
+        end_pt = centerline[segment_index + 1]
+
+        arrow_marker = Marker()
+        arrow_marker.header.frame_id = 'map'
+        arrow_marker.header.stamp = self.get_clock().now().to_msg()
+        arrow_marker.ns = 'lanelet_map'
+        arrow_marker.id = marker_id
+        arrow_marker.type = Marker.ARROW
+        arrow_marker.action = Marker.ADD
+        arrow_marker.pose.orientation.w = 1.0
+        arrow_marker.scale.x = 0.18
+        arrow_marker.scale.y = 0.45
+        arrow_marker.scale.z = 0.55
+        arrow_marker.color = ColorRGBA(r=1.0, g=0.75, b=0.05, a=0.95)
+
+        p_start = Point()
+        p_start.x, p_start.y = self._to_display_xy(start_pt.x, start_pt.y)
+        p_start.z = 0.05
+
+        p_end = Point()
+        p_end.x, p_end.y = self._to_display_xy(end_pt.x, end_pt.y)
+        p_end.z = 0.05
+
+        arrow_marker.points.append(p_start)
+        arrow_marker.points.append(p_end)
+        return arrow_marker
 
     def _project_point_to_polyline(self, polyline, query_point_abs):
         if len(polyline) == 1:
