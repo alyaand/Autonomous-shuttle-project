@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import heapq
 import math
 
 import rclpy
@@ -35,6 +36,13 @@ class WaypointNode(Node):
         self.declare_parameter('map_publish_period_s', 1.0)
         self.declare_parameter('auto_align_to_first_fix', True)
         self.declare_parameter('path_downsample_stride', 5)
+        self.declare_parameter('vehicle_wheelbase_m', 2.082)
+        self.declare_parameter('vehicle_max_steering_angle_rad', 0.2618)
+        self.declare_parameter('planning_min_turn_radius_margin', 1.25)
+        self.declare_parameter('curvature_check_point_step', 3)
+        self.declare_parameter('max_candidate_routes', 20)
+        self.declare_parameter('max_search_expansions', 1500)
+        self.declare_parameter('allow_lane_changes_in_search', False)
 
         self.map_file = self.get_parameter('map_file').value
         self.map_origin_lat = self.get_parameter('map_origin_lat').value
@@ -44,10 +52,28 @@ class WaypointNode(Node):
         self.map_publish_period_s = self.get_parameter('map_publish_period_s').value
         self.auto_align_to_first_fix = self.get_parameter('auto_align_to_first_fix').value
         self.path_downsample_stride = max(1, int(self.get_parameter('path_downsample_stride').value))
+        self.vehicle_wheelbase_m = float(self.get_parameter('vehicle_wheelbase_m').value)
+        self.vehicle_max_steering_angle_rad = float(
+            self.get_parameter('vehicle_max_steering_angle_rad').value
+        )
+        self.planning_min_turn_radius_margin = float(
+            self.get_parameter('planning_min_turn_radius_margin').value
+        )
+        self.curvature_check_point_step = max(
+            1, int(self.get_parameter('curvature_check_point_step').value)
+        )
+        self.max_candidate_routes = max(1, int(self.get_parameter('max_candidate_routes').value))
+        self.max_search_expansions = max(1, int(self.get_parameter('max_search_expansions').value))
+        self.allow_lane_changes_in_search = bool(
+            self.get_parameter('allow_lane_changes_in_search').value
+        )
 
         if not self.map_file:
             self.get_logger().error('map_file parameter is empty')
             raise RuntimeError('map_file parameter is empty')
+        if abs(math.tan(self.vehicle_max_steering_angle_rad)) < 1e-6:
+            self.get_logger().error('vehicle_max_steering_angle_rad is too small')
+            raise RuntimeError('vehicle_max_steering_angle_rad is too small')
 
         self.fix_count = 0
         self.odom_count = 0
@@ -62,6 +88,14 @@ class WaypointNode(Node):
         self.display_alignment_initialized = True
         self.pending_goal_until_start = False
         self.manual_start_selected = False
+        self.vehicle_min_turn_radius_m = (
+            self.vehicle_wheelbase_m / math.tan(self.vehicle_max_steering_angle_rad)
+        )
+        self.planning_min_turn_radius_m = (
+            self.vehicle_min_turn_radius_m * self.planning_min_turn_radius_margin
+        )
+        self._lanelet_length_cache = {}
+        self._lanelet_center_cache = {}
 
         latched_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
@@ -147,7 +181,9 @@ class WaypointNode(Node):
         self.get_logger().info(
             f'Subscribing to GNSS on {self.fix_topic} and odom on {self.odom_topic}; '
             f'publishing map-centered markers; use /initialpose to override the auto start; '
-            f'path downsample stride={self.path_downsample_stride}'
+            f'path downsample stride={self.path_downsample_stride}; '
+            f'planning min radius={self.planning_min_turn_radius_m:.2f} m '
+            f'(vehicle limit {self.vehicle_min_turn_radius_m:.2f} m)'
         )
 
         self.publish_map_markers()
@@ -323,41 +359,16 @@ class WaypointNode(Node):
         self.plan_and_publish(self.latest_start_lanelet, goal_lanelet)
 
     def plan_and_publish(self, start_lanelet, goal_lanelet):
-        if start_lanelet.id == goal_lanelet.id:
-            self.get_logger().warn('Start and goal are on the same lanelet')
-            path_msg = self.build_path_from_lanelets(
-                [start_lanelet],
-                start_point_abs=self.latest_start_point_abs,
-                goal_point_abs=self.latest_goal_point_abs,
-            )
-            self.path_pub.publish(path_msg)
-            self.publish_route_markers(path_msg)
-            self.get_logger().info(f'Published planned_path with {len(path_msg.poses)} poses')
-            return
+        lanelets, route_search_summary = self.find_feasible_lanelet_path(start_lanelet, goal_lanelet)
 
-        route = self.routing_graph.getRoute(start_lanelet, goal_lanelet, 0)
-
-        if route is None:
+        if not lanelets:
             self.publish_empty_path()
             self.clear_route_markers()
             self.get_logger().warn(
-                f'No route found from lanelet {start_lanelet.id} to {goal_lanelet.id}'
+                f'No feasible route found from lanelet {start_lanelet.id} to {goal_lanelet.id}. '
+                f'{route_search_summary}'
             )
             return
-
-        shortest_path = route.shortestPath()
-
-        if shortest_path is None or len(shortest_path) == 0:
-            self.get_logger().warn('Route found, but shortestPath is empty')
-            self.publish_empty_path()
-            self.clear_route_markers()
-            return
-
-        lanelets = list(shortest_path)
-        self.get_logger().info(
-            f'Route found: {len(lanelets)} lanelets '
-            f'from {start_lanelet.id} to {goal_lanelet.id}'
-        )
 
         path_msg = self.build_path_from_lanelets(
             lanelets,
@@ -366,13 +377,139 @@ class WaypointNode(Node):
         )
         self.path_pub.publish(path_msg)
         self.publish_route_markers(path_msg)
-        self.get_logger().info(f'Published planned_path with {len(path_msg.poses)} poses')
+        self.get_logger().info(
+            f'Published planned_path with {len(path_msg.poses)} poses. {route_search_summary}'
+        )
+
+    def find_feasible_lanelet_path(self, start_lanelet, goal_lanelet):
+        if start_lanelet.id == goal_lanelet.id:
+            lanelets = [start_lanelet]
+            feasible, min_radius = self.is_lanelet_path_feasible(lanelets)
+            if feasible:
+                return lanelets, (
+                    'Using same-lanelet route; '
+                    f'min radius {self._format_radius(min_radius)}'
+                )
+            return None, (
+                'Start and goal are on the same lanelet but the trimmed segment is too sharp; '
+                f'min radius {self._format_radius(min_radius)} < '
+                f'{self.planning_min_turn_radius_m:.2f} m'
+            )
+
+        route = self.routing_graph.getRoute(start_lanelet, goal_lanelet, 0)
+        if route is None:
+            return self.search_alternative_feasible_path(start_lanelet, goal_lanelet)
+
+        shortest_path = route.shortestPath()
+        if shortest_path is None or len(shortest_path) == 0:
+            return self.search_alternative_feasible_path(start_lanelet, goal_lanelet)
+
+        shortest_lanelets = list(shortest_path)
+        feasible, min_radius = self.is_lanelet_path_feasible(shortest_lanelets)
+        if feasible:
+            return shortest_lanelets, (
+                f'Using shortest route with {len(shortest_lanelets)} lanelets; '
+                f'min radius {self._format_radius(min_radius)}'
+            )
+
+        self.get_logger().warn(
+            'Shortest route rejected by turn-radius feasibility check: '
+            f'min radius {self._format_radius(min_radius)} < '
+            f'{self.planning_min_turn_radius_m:.2f} m'
+        )
+        return self.search_alternative_feasible_path(start_lanelet, goal_lanelet)
+
+    def search_alternative_feasible_path(self, start_lanelet, goal_lanelet):
+        queue = []
+        search_counter = 0
+        candidate_count = 0
+        expansions = 0
+
+        start_cost = self._lanelet_length(start_lanelet)
+        start_estimate = start_cost + self._heuristic_lanelet_cost(start_lanelet, goal_lanelet)
+        heapq.heappush(
+            queue,
+            (start_estimate, start_cost, search_counter, [start_lanelet], {start_lanelet.id}),
+        )
+        search_counter += 1
+
+        while queue and expansions < self.max_search_expansions:
+            _, path_cost, _, lanelet_path, visited_ids = heapq.heappop(queue)
+            expansions += 1
+            current_lanelet = lanelet_path[-1]
+
+            if current_lanelet.id == goal_lanelet.id:
+                candidate_count += 1
+                feasible, min_radius = self.is_lanelet_path_feasible(lanelet_path)
+                if feasible:
+                    return lanelet_path, (
+                        f'Using candidate route #{candidate_count} after {expansions} expansions; '
+                        f'{len(lanelet_path)} lanelets; '
+                        f'min radius {self._format_radius(min_radius)}'
+                    )
+
+                self.get_logger().warn(
+                    f'Rejected candidate route #{candidate_count}: '
+                    f'min radius {self._format_radius(min_radius)} < '
+                    f'{self.planning_min_turn_radius_m:.2f} m'
+                )
+                if candidate_count >= self.max_candidate_routes:
+                    break
+                continue
+
+            for next_lanelet in self.routing_graph.following(
+                current_lanelet,
+                self.allow_lane_changes_in_search,
+            ):
+                if next_lanelet.id in visited_ids:
+                    continue
+
+                next_path = lanelet_path + [next_lanelet]
+                next_visited = set(visited_ids)
+                next_visited.add(next_lanelet.id)
+                next_cost = path_cost + self._lanelet_length(next_lanelet)
+                next_estimate = next_cost + self._heuristic_lanelet_cost(next_lanelet, goal_lanelet)
+                heapq.heappush(
+                    queue,
+                    (next_estimate, next_cost, search_counter, next_path, next_visited),
+                )
+                search_counter += 1
+
+        return None, (
+            f'Exhausted alternative search after {expansions} expansions and '
+            f'{candidate_count} candidate routes'
+        )
 
     def build_path_from_lanelets(self, lanelets, start_point_abs=None, goal_point_abs=None):
         path_msg = Path()
         path_msg.header.stamp = self.get_clock().now().to_msg()
         path_msg.header.frame_id = 'map'
 
+        path_points_abs = self.build_path_points_abs(
+            lanelets,
+            start_point_abs=start_point_abs,
+            goal_point_abs=goal_point_abs,
+        )
+
+        path_points = []
+        for x_abs, y_abs in path_points_abs:
+            local_x, local_y = self._to_display_xy(x_abs, y_abs)
+            self._append_unique_xy(path_points, local_x, local_y)
+
+        sampled_points = self._downsample_path_points(path_points)
+
+        for x, y in sampled_points:
+            pose = PoseStamped()
+            pose.header = path_msg.header
+            pose.pose.position.x = x
+            pose.pose.position.y = y
+            pose.pose.position.z = 0.0
+            pose.pose.orientation.w = 1.0
+            path_msg.poses.append(pose)
+
+        return path_msg
+
+    def build_path_points_abs(self, lanelets, start_point_abs=None, goal_point_abs=None):
         path_points_abs = []
 
         for idx, ll in enumerate(lanelets):
@@ -395,23 +532,7 @@ class WaypointNode(Node):
             for x_abs, y_abs in centerline:
                 self._append_unique_xy(path_points_abs, x_abs, y_abs)
 
-        path_points = []
-        for x_abs, y_abs in path_points_abs:
-            local_x, local_y = self._to_display_xy(x_abs, y_abs)
-            self._append_unique_xy(path_points, local_x, local_y)
-
-        sampled_points = self._downsample_path_points(path_points)
-
-        for x, y in sampled_points:
-            pose = PoseStamped()
-            pose.header = path_msg.header
-            pose.pose.position.x = x
-            pose.pose.position.y = y
-            pose.pose.position.z = 0.0
-            pose.pose.orientation.w = 1.0
-            path_msg.poses.append(pose)
-
-        return path_msg
+        return path_points_abs
 
     def publish_empty_path(self):
         path_msg = Path()
@@ -634,6 +755,92 @@ class WaypointNode(Node):
             if abs(last_x - x) < 1e-6 and abs(last_y - y) < 1e-6:
                 return
         points.append((x, y))
+
+    def _lanelet_length(self, lanelet_obj):
+        lanelet_id = lanelet_obj.id
+        if lanelet_id in self._lanelet_length_cache:
+            return self._lanelet_length_cache[lanelet_id]
+
+        pts = [(pt.x, pt.y) for pt in lanelet_obj.centerline]
+        length = 0.0
+        for idx in range(len(pts) - 1):
+            dx = pts[idx + 1][0] - pts[idx][0]
+            dy = pts[idx + 1][1] - pts[idx][1]
+            length += math.hypot(dx, dy)
+
+        self._lanelet_length_cache[lanelet_id] = length
+        return length
+
+    def _lanelet_center_xy(self, lanelet_obj):
+        lanelet_id = lanelet_obj.id
+        if lanelet_id in self._lanelet_center_cache:
+            return self._lanelet_center_cache[lanelet_id]
+
+        pts = [(pt.x, pt.y) for pt in lanelet_obj.centerline]
+        if not pts:
+            center = (0.0, 0.0)
+        else:
+            center = pts[len(pts) // 2]
+
+        self._lanelet_center_cache[lanelet_id] = center
+        return center
+
+    def _heuristic_lanelet_cost(self, lanelet_obj, goal_lanelet):
+        cx, cy = self._lanelet_center_xy(lanelet_obj)
+        gx, gy = self._lanelet_center_xy(goal_lanelet)
+        return math.hypot(gx - cx, gy - cy)
+
+    def is_lanelet_path_feasible(self, lanelets):
+        path_points_abs = self.build_path_points_abs(
+            lanelets,
+            start_point_abs=self.latest_start_point_abs,
+            goal_point_abs=self.latest_goal_point_abs,
+        )
+        return self.evaluate_path_feasibility(path_points_abs)
+
+    def evaluate_path_feasibility(self, path_points_abs):
+        min_radius = float('inf')
+        step = self.curvature_check_point_step
+
+        if len(path_points_abs) < 3 or len(path_points_abs) < (2 * step + 1):
+            return True, min_radius
+
+        for idx in range(step, len(path_points_abs) - step):
+            p1 = path_points_abs[idx - step]
+            p2 = path_points_abs[idx]
+            p3 = path_points_abs[idx + step]
+            radius = self._circumradius(p1, p2, p3)
+            if radius is None:
+                continue
+            min_radius = min(min_radius, radius)
+
+        if math.isinf(min_radius):
+            return True, min_radius
+
+        return min_radius >= self.planning_min_turn_radius_m, min_radius
+
+    def _circumradius(self, p1, p2, p3):
+        a = math.hypot(p2[0] - p1[0], p2[1] - p1[1])
+        b = math.hypot(p3[0] - p2[0], p3[1] - p2[1])
+        c = math.hypot(p3[0] - p1[0], p3[1] - p1[1])
+
+        if a < 1e-3 or b < 1e-3 or c < 1e-3:
+            return None
+
+        area_twice = abs(
+            (p2[0] - p1[0]) * (p3[1] - p1[1]) -
+            (p2[1] - p1[1]) * (p3[0] - p1[0])
+        )
+        if area_twice < 1e-6:
+            return float('inf')
+
+        area = 0.5 * area_twice
+        return (a * b * c) / (4.0 * area)
+
+    def _format_radius(self, radius):
+        if math.isinf(radius):
+            return 'inf'
+        return f'{radius:.2f} m'
 
     def _append_linestring_segments(self, marker, linestring):
         pts = list(linestring)
