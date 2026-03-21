@@ -1,6 +1,13 @@
 #!/usr/bin/env python3
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import (
+    DurabilityPolicy,
+    HistoryPolicy,
+    QoSProfile,
+    ReliabilityPolicy,
+    qos_profile_sensor_data,
+)
 
 import lanelet2
 from lanelet2.projection import UtmProjector
@@ -8,7 +15,6 @@ from lanelet2.traffic_rules import Locations, Participants
 from lanelet2.routing import RoutingGraph
 
 from sensor_msgs.msg import NavSatFix
-from rclpy.qos import qos_profile_sensor_data
 
 from geometry_msgs.msg import PoseStamped, Point
 from nav_msgs.msg import Path
@@ -22,10 +28,14 @@ class WaypointNode(Node):
         self.declare_parameter('map_file', '')
         self.declare_parameter('map_origin_lat', 42.3005)
         self.declare_parameter('map_origin_lon', -83.6987)
+        self.declare_parameter('fix_topic', '/gnss/fix')
+        self.declare_parameter('map_publish_period_s', 1.0)
 
         self.map_file = self.get_parameter('map_file').value
         self.map_origin_lat = self.get_parameter('map_origin_lat').value
         self.map_origin_lon = self.get_parameter('map_origin_lon').value
+        self.fix_topic = self.get_parameter('fix_topic').value
+        self.map_publish_period_s = self.get_parameter('map_publish_period_s').value
 
         if not self.map_file:
             self.get_logger().error('map_file parameter is empty')
@@ -33,9 +43,16 @@ class WaypointNode(Node):
 
         self.fix_count = 0
         self.latest_goal = None
-        self.latest_map_point = None
+        self.latest_map_point_local = None
         self.latest_start_lanelet = None
-        self.latest_goal_point = None
+        self.latest_goal_point_local = None
+
+        latched_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
 
         self.get_logger().info(f'Loading map from: {self.map_file}')
         self.get_logger().info(
@@ -46,6 +63,10 @@ class WaypointNode(Node):
         self.projector = UtmProjector(origin)
 
         self.lanelet_map = lanelet2.io.load(self.map_file, self.projector)
+        origin_point = lanelet2.core.GPSPoint(self.map_origin_lat, self.map_origin_lon, 0.0)
+        projected_origin = self.projector.forward(origin_point)
+        self.map_origin_x = projected_origin.x
+        self.map_origin_y = projected_origin.y
 
         self.traffic_rules = lanelet2.traffic_rules.create(
             Locations.Germany,
@@ -59,7 +80,7 @@ class WaypointNode(Node):
 
         self.sub_fix = self.create_subscription(
             NavSatFix,
-            '/gnss/fix',
+            self.fix_topic,
             self.fix_callback,
             qos_profile_sensor_data
         )
@@ -74,12 +95,12 @@ class WaypointNode(Node):
         self.path_pub = self.create_publisher(
             Path,
             '/planned_path',
-            10
+            latched_qos
         )
         self.map_marker_pub = self.create_publisher(
             MarkerArray,
             '/lanelet_map_markers',
-            1
+            latched_qos
         )
 
         self.start_goal_marker_pub = self.create_publisher(
@@ -93,15 +114,23 @@ class WaypointNode(Node):
             '/navigation_waypoints',
             10
         )
+
+        self.get_logger().info(
+            f'Subscribing to position fixes on {self.fix_topic}; '
+            f'publishing local-frame markers in map coordinates'
+        )
+
         self.publish_map_markers()
-        #self.map_timer = self.create_timer(1.0, self.publish_map_markers)
+        self.map_timer = self.create_timer(self.map_publish_period_s, self.publish_map_markers)
 
     def fix_callback(self, msg: NavSatFix):
-        gps_point = lanelet2.core.GPSPoint(msg.latitude, msg.longitude, msg.altitude)
-        map_point = self.projector.forward(gps_point)
-        self.latest_map_point = map_point
+        map_point_abs = self.projector.forward(
+            lanelet2.core.GPSPoint(msg.latitude, msg.longitude, msg.altitude)
+        )
+        local_x, local_y = self._to_local_xy(map_point_abs.x, map_point_abs.y)
+        self.latest_map_point_local = lanelet2.core.BasicPoint2d(local_x, local_y)
 
-        query_pt = lanelet2.core.BasicPoint2d(map_point.x, map_point.y)
+        query_pt = lanelet2.core.BasicPoint2d(map_point_abs.x, map_point_abs.y)
         nearest = lanelet2.geometry.findNearest(self.lanelet_map.laneletLayer, query_pt, 1)
 
         if len(nearest) == 0:
@@ -117,18 +146,23 @@ class WaypointNode(Node):
         if self.fix_count % 10 == 0:
             self.get_logger().info(
                 f'GNSS lat={msg.latitude:.8f}, lon={msg.longitude:.8f} -> '
-                f'map x={map_point.x:.3f}, y={map_point.y:.3f} | '
+                f'local map x={self.latest_map_point_local.x:.3f}, '
+                f'y={self.latest_map_point_local.y:.3f} | '
                 f'start lanelet id={nearest_lanelet.id}, dist={nearest_dist:.3f}'
             )
 
     def goal_callback(self, msg: PoseStamped):
         self.latest_goal = msg
 
-        goal_pt = lanelet2.core.BasicPoint2d(
+        goal_x_abs, goal_y_abs = self._to_lanelet_xy(
             msg.pose.position.x,
             msg.pose.position.y
         )
-        self.latest_goal_point = goal_pt
+        goal_pt = lanelet2.core.BasicPoint2d(goal_x_abs, goal_y_abs)
+        self.latest_goal_point_local = lanelet2.core.BasicPoint2d(
+            msg.pose.position.x,
+            msg.pose.position.y,
+        )
 
         nearest = lanelet2.geometry.findNearest(
             self.lanelet_map.laneletLayer,
@@ -144,7 +178,7 @@ class WaypointNode(Node):
         self.publish_start_goal_markers()
 
         self.get_logger().info(
-            f'Received goal_pose: x={msg.pose.position.x:.3f}, '
+            f'Received local goal_pose: x={msg.pose.position.x:.3f}, '
             f'y={msg.pose.position.y:.3f}, z={msg.pose.position.z:.3f} | '
             f'goal lanelet id={goal_lanelet.id}, dist={goal_dist:.3f}'
         )
@@ -211,8 +245,9 @@ class WaypointNode(Node):
 
                 pose = PoseStamped()
                 pose.header = path_msg.header
-                pose.pose.position.x = pt.x
-                pose.pose.position.y = pt.y
+                local_x, local_y = self._to_local_xy(pt.x, pt.y)
+                pose.pose.position.x = local_x
+                pose.pose.position.y = local_y
                 pose.pose.position.z = 0.0
                 pose.pose.orientation.w = 1.0
 
@@ -220,6 +255,7 @@ class WaypointNode(Node):
                 first_point = False
 
         return path_msg
+
     def publish_map_markers(self):
         marker_array = MarkerArray()
 
@@ -240,13 +276,11 @@ class WaypointNode(Node):
 
             for i in range(len(pts) - 1):
                 p1 = Point()
-                p1.x = pts[i].x
-                p1.y = pts[i].y
+                p1.x, p1.y = self._to_local_xy(pts[i].x, pts[i].y)
                 p1.z = 0.0
 
                 p2 = Point()
-                p2.x = pts[i + 1].x
-                p2.y = pts[i + 1].y
+                p2.x, p2.y = self._to_local_xy(pts[i + 1].x, pts[i + 1].y)
                 p2.z = 0.0
 
                 marker.points.append(p1)
@@ -272,7 +306,7 @@ class WaypointNode(Node):
         marker_id = 1
 
         # Start marker
-        if self.latest_map_point is not None:
+        if self.latest_map_point_local is not None:
             start_marker = Marker()
             start_marker.header.frame_id = 'map'
             start_marker.header.stamp = self.get_clock().now().to_msg()
@@ -280,8 +314,8 @@ class WaypointNode(Node):
             start_marker.id = marker_id
             start_marker.type = Marker.SPHERE
             start_marker.action = Marker.ADD
-            start_marker.pose.position.x = self.latest_map_point.x
-            start_marker.pose.position.y = self.latest_map_point.y
+            start_marker.pose.position.x = self.latest_map_point_local.x
+            start_marker.pose.position.y = self.latest_map_point_local.y
             start_marker.pose.position.z = 0.5
             start_marker.pose.orientation.w = 1.0
             start_marker.scale.x = 1.2
@@ -292,7 +326,7 @@ class WaypointNode(Node):
             marker_id += 1
 
         # Goal marker
-        if self.latest_goal_point is not None:
+        if self.latest_goal_point_local is not None:
             goal_marker = Marker()
             goal_marker.header.frame_id = 'map'
             goal_marker.header.stamp = self.get_clock().now().to_msg()
@@ -300,8 +334,8 @@ class WaypointNode(Node):
             goal_marker.id = marker_id
             goal_marker.type = Marker.SPHERE
             goal_marker.action = Marker.ADD
-            goal_marker.pose.position.x = self.latest_goal_point.x
-            goal_marker.pose.position.y = self.latest_goal_point.y
+            goal_marker.pose.position.x = self.latest_goal_point_local.x
+            goal_marker.pose.position.y = self.latest_goal_point_local.y
             goal_marker.pose.position.z = 0.5
             goal_marker.pose.orientation.w = 1.0
             goal_marker.scale.x = 1.2
@@ -328,7 +362,7 @@ class WaypointNode(Node):
         line_marker = Marker()
         line_marker.header.frame_id = 'map'
         line_marker.header.stamp = self.get_clock().now().to_msg()
-        line_marker.ns = 'route'
+        line_marker.ns = 'waypoint_path'
         line_marker.id = 1
         line_marker.type = Marker.LINE_STRIP
         line_marker.action = Marker.ADD
@@ -349,7 +383,7 @@ class WaypointNode(Node):
         point_marker = Marker()
         point_marker.header.frame_id = 'map'
         point_marker.header.stamp = self.get_clock().now().to_msg()
-        point_marker.ns = 'route'
+        point_marker.ns = 'waypoint_nodes'
         point_marker.id = 2
         point_marker.type = Marker.SPHERE_LIST
         point_marker.action = Marker.ADD
@@ -369,6 +403,7 @@ class WaypointNode(Node):
         marker_array.markers.append(point_marker)
 
         self.route_marker_pub.publish(marker_array)
+
     def clear_route_markers(self):
         marker_array = MarkerArray()
 
@@ -381,6 +416,12 @@ class WaypointNode(Node):
 
         marker_array.markers.append(delete_marker)
         self.route_marker_pub.publish(marker_array)
+
+    def _to_lanelet_xy(self, local_x, local_y):
+        return local_x + self.map_origin_x, local_y + self.map_origin_y
+
+    def _to_local_xy(self, lanelet_x, lanelet_y):
+        return lanelet_x - self.map_origin_x, lanelet_y - self.map_origin_y
 
 def main(args=None):
     rclpy.init(args=args)

@@ -19,6 +19,11 @@ def generate_launch_description():
         'launch',
         'launch_sim.launch.py'
     )
+    waypoint_map_file = os.path.join(
+        get_package_share_directory('nift_waypoint'),
+        'maps',
+        'lanelet2_mcity.osm'
+    )
 
     # 2. Prepare the Include actions
     # This is equivalent to: ros2 launch shuttle_bringup localization.launch.py
@@ -39,10 +44,25 @@ def generate_launch_description():
         parameters=[{'use_sim_time': True}]
     )
 
+    waypoint_node = Node(
+        package='nift_waypoint',
+        executable='waypoint_node',
+        name='waypoint_node',
+        output='screen',
+        parameters=[
+            {'use_sim_time': True},
+            {'map_file': waypoint_map_file},
+            {'fix_topic': '/gps/data_1'},
+            {'map_origin_lat': 42.3005},
+            {'map_origin_lon': -83.6987},
+        ]
+    )
+
     # 3. Create the LaunchDescription and add the actions
     ld = LaunchDescription()
     ld.add_action(launch_simulation)
     ld.add_action(launch_localization)
     ld.add_action(lidar_node)
+    ld.add_action(waypoint_node)
 
     return ld

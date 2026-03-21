@@ -21,7 +21,6 @@ def generate_launch_description():
 
     world_file = os.path.join(get_package_share_directory("shuttle_gazebo"), 'worlds', 'obstacle_test.world')
     gazebo_params_file = os.path.join(get_package_share_directory("shuttle_gazebo"), 'config', 'gazebo_params.yaml')
-    waypoint_file = os.path.join(get_package_share_directory('shuttle_navigation'), 'config', 'waypoints.yaml')
 
 
     # Start Gazebo
@@ -89,17 +88,6 @@ def generate_launch_description():
         parameters=[{'use_sim_time': use_sim_time_config}]
     )
 
-    waypoint_visualizer = Node(
-        package='shuttle_gazebo',
-        executable='waypoint_visualizer.py',
-        name='waypoint_visualizer',
-        output='screen',
-        parameters=[
-            {'use_sim_time': use_sim_time_config},
-            waypoint_file
-        ]
-    )
-
     return LaunchDescription([
         use_sim_time,
         RegisterEventHandler(
@@ -118,5 +106,4 @@ def generate_launch_description():
         rviz,
         node_robot_state_publisher,
         spawn_entity,
-        waypoint_visualizer,
     ])

@@ -1,7 +1,9 @@
 import rclpy
 from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
+from nav_msgs.msg import Path
 from visualization_msgs.msg import Marker
 from tf2_ros import TransformException
 from tf2_ros.buffer import Buffer
@@ -20,22 +22,26 @@ NAV_CTE_TOLERANCE = 1.5         # [m]
 class WaypointFollowerGlobal(Node):
     def __init__(self):
         super().__init__('waypoint_follower_global')
-        
-        # Declare parameter with default value
-        self.declare_parameter('waypoints', [0.0, 0.0])
 
         # TF Setup
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
+
+        path_qos = QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=1,
+            reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL,
+        )
         
         # Publishers and Subscribers
         self.odom_sub = self.create_subscription(Odometry, '/odometry/global', self.velocity_callback, 10)
+        self.path_sub = self.create_subscription(Path, '/planned_path', self.path_callback, path_qos)
         self.cmd_pub = self.create_publisher(Twist, '/ackermann_like_controller/cmd_vel', 10)
         self.marker_pub = self.create_publisher(Marker, '/waypoint_target_marker', 10)
         
-        # Setting waypoints
-        waypoints_flat = self.get_parameter('waypoints').value
-        self.waypoints = [waypoints_flat[i:i + 2] for i in range(0, len(waypoints_flat), 2)]
+        # Dynamic waypoints, populated from /planned_path
+        self.waypoints = []
 
         # Variables for control loop
         self.current_wp_idx = 0
@@ -45,12 +51,27 @@ class WaypointFollowerGlobal(Node):
         self.curr_y_rear = 0.0
         self.curr_yaw = 0.0
         self.curr_vel = 0.0
+        self.goal_reached = False
         
         self.timer = self.create_timer(0.1, self.control_loop)
+        self.get_logger().info('Waiting for dynamic paths on /planned_path')
 
     def velocity_callback(self, msg):
         # We only care about the speed for the adaptive lookahead calculation
         self.curr_vel = msg.twist.twist.linear.x 
+
+    def path_callback(self, msg: Path):
+        if len(msg.poses) < 2:
+            self.get_logger().warn('Received /planned_path with fewer than 2 poses; ignoring')
+            return
+
+        self.waypoints = [
+            [pose.pose.position.x, pose.pose.position.y]
+            for pose in msg.poses
+        ]
+        self.current_wp_idx = 0
+        self.goal_reached = False
+        self.get_logger().info(f'Received new planned_path with {len(self.waypoints)} waypoints')
 
     def get_robot_pose(self):
         """
@@ -77,6 +98,13 @@ class WaypointFollowerGlobal(Node):
         # Update pose from TF instead of Odom topic
         if not self.get_robot_pose():
             return
+
+        if len(self.waypoints) < 2:
+            return
+
+        if self.goal_reached:
+            self._stop_robot()
+            return
         
         # Check: if the next waypoint is the last one
         if self.current_wp_idx+1 >= len(self.waypoints) - 1:
@@ -85,7 +113,7 @@ class WaypointFollowerGlobal(Node):
             if dist_final < NAV_GOAL_TOLERANCE:
                 self._stop_robot()
                 self.get_logger().info("Arrived at Final Destination.")
-                self.timer.cancel()
+                self.goal_reached = True
                 return
 
         # Compute the location of the rear of the shuttle (for pure pursuit)       
