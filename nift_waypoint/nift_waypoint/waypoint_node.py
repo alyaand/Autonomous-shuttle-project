@@ -562,25 +562,29 @@ class WaypointNode(Node):
         boundary_marker.scale.x = 0.12
         boundary_marker.color = ColorRGBA(r=0.92, g=0.92, b=0.92, a=1.0)
 
-        arrow_markers = []
-        next_arrow_id = 1000
+        direction_marker = Marker()
+        direction_marker.header.frame_id = 'map'
+        direction_marker.header.stamp = self.get_clock().now().to_msg()
+        direction_marker.ns = 'lanelet_map'
+        direction_marker.id = 2
+        direction_marker.type = Marker.LINE_LIST
+        direction_marker.action = Marker.ADD
+        direction_marker.pose.orientation.w = 1.0
+        direction_marker.scale.x = 0.08
+        direction_marker.color = ColorRGBA(r=0.38, g=0.56, b=0.74, a=0.70)
 
         for ll in self.lanelet_map.laneletLayer:
             self._append_linestring_segments(boundary_marker, ll.leftBound)
             self._append_linestring_segments(boundary_marker, ll.rightBound)
-
-            arrow_marker = self._make_lane_direction_arrow(ll, next_arrow_id)
-            if arrow_marker is not None:
-                arrow_markers.append(arrow_marker)
-                next_arrow_id += 1
+            self._append_lane_direction_chevron(direction_marker, ll)
 
         marker_array.markers.append(boundary_marker)
-        marker_array.markers.extend(arrow_markers)
+        marker_array.markers.append(direction_marker)
         self.map_marker_pub.publish(marker_array)
         self.get_logger().info(
             'Published lanelet_map_markers with '
             f'{len(boundary_marker.points) // 2} boundary segments and '
-            f'{len(arrow_markers)} direction arrows'
+            f'{len(direction_marker.points) // 4} direction chevrons'
         )
     def publish_start_goal_markers(self):
         marker_array = MarkerArray()
@@ -856,39 +860,52 @@ class WaypointNode(Node):
             marker.points.append(p1)
             marker.points.append(p2)
 
-    def _make_lane_direction_arrow(self, lanelet_obj, marker_id):
+    def _append_lane_direction_chevron(self, marker, lanelet_obj):
         centerline = list(lanelet_obj.centerline)
         if len(centerline) < 2:
-            return None
+            return
 
         segment_index = max(0, (len(centerline) - 1) // 2)
         start_pt = centerline[segment_index]
         end_pt = centerline[segment_index + 1]
+        x1, y1 = self._to_display_xy(start_pt.x, start_pt.y)
+        x2, y2 = self._to_display_xy(end_pt.x, end_pt.y)
+        dx = x2 - x1
+        dy = y2 - y1
+        seg_len = math.hypot(dx, dy)
+        if seg_len < 1e-3:
+            return
 
-        arrow_marker = Marker()
-        arrow_marker.header.frame_id = 'map'
-        arrow_marker.header.stamp = self.get_clock().now().to_msg()
-        arrow_marker.ns = 'lanelet_map'
-        arrow_marker.id = marker_id
-        arrow_marker.type = Marker.ARROW
-        arrow_marker.action = Marker.ADD
-        arrow_marker.pose.orientation.w = 1.0
-        arrow_marker.scale.x = 0.18
-        arrow_marker.scale.y = 0.45
-        arrow_marker.scale.z = 0.55
-        arrow_marker.color = ColorRGBA(r=1.0, g=0.75, b=0.05, a=0.95)
+        tx = dx / seg_len
+        ty = dy / seg_len
+        nx = -ty
+        ny = tx
 
-        p_start = Point()
-        p_start.x, p_start.y = self._to_display_xy(start_pt.x, start_pt.y)
-        p_start.z = 0.05
+        cx = 0.5 * (x1 + x2)
+        cy = 0.5 * (y1 + y2)
 
-        p_end = Point()
-        p_end.x, p_end.y = self._to_display_xy(end_pt.x, end_pt.y)
-        p_end.z = 0.05
+        chevron_length = min(1.1, max(0.55, 0.45 * seg_len))
+        chevron_width = 0.35 * chevron_length
 
-        arrow_marker.points.append(p_start)
-        arrow_marker.points.append(p_end)
-        return arrow_marker
+        apex = Point()
+        apex.x = cx + 0.5 * chevron_length * tx
+        apex.y = cy + 0.5 * chevron_length * ty
+        apex.z = 0.05
+
+        left_tail = Point()
+        left_tail.x = cx - 0.5 * chevron_length * tx + 0.5 * chevron_width * nx
+        left_tail.y = cy - 0.5 * chevron_length * ty + 0.5 * chevron_width * ny
+        left_tail.z = 0.05
+
+        right_tail = Point()
+        right_tail.x = cx - 0.5 * chevron_length * tx - 0.5 * chevron_width * nx
+        right_tail.y = cy - 0.5 * chevron_length * ty - 0.5 * chevron_width * ny
+        right_tail.z = 0.05
+
+        marker.points.append(left_tail)
+        marker.points.append(apex)
+        marker.points.append(right_tail)
+        marker.points.append(apex)
 
     def _project_point_to_polyline(self, polyline, query_point_abs):
         if len(polyline) == 1:
