@@ -138,19 +138,17 @@ class WaypointFollowerGlobal(Node):
         if self.goal_reached:
             self._stop_robot()
             return
-        
-        # Check: if the next waypoint is the last one
-        if self.current_wp_idx+1 >= len(self.waypoints) - 1:
-            last_wp = self.waypoints[-1]
-            dist_final = math.sqrt((last_wp[0]-self.curr_x)**2 + (last_wp[1]-self.curr_y)**2)
-            if dist_final < self.goal_tolerance_m:
-                self._stop_robot()
-                self.get_logger().info(
-                    f'Arrived at Final Destination within {dist_final:.2f} m '
-                    f'(tolerance {self.goal_tolerance_m:.2f} m).'
-                )
-                self.goal_reached = True
-                return
+
+        last_wp = self.waypoints[-1]
+        dist_final = math.sqrt((last_wp[0] - self.curr_x) ** 2 + (last_wp[1] - self.curr_y) ** 2)
+        if dist_final < self.goal_tolerance_m:
+            self._stop_robot()
+            self.get_logger().info(
+                f'Arrived at Final Destination within {dist_final:.2f} m '
+                f'(tolerance {self.goal_tolerance_m:.2f} m).'
+            )
+            self.goal_reached = True
+            return
 
         # Compute the location of the rear of the shuttle (for pure pursuit)       
         self.curr_x_rear = self.curr_x - (NavAlgos.SHUTTLE_WHEELBASE / 2.0) * math.cos(self.curr_yaw)
