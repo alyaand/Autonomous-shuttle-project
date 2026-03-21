@@ -6,7 +6,8 @@ navsat_transform:
     yaw_offset: 3.1415926 # REP-103: East-North-Up for x-y-z
     publish_filtered_gps: false  # For clean lat/lon coordinates; turn on if needed
     broadcast_cartesian_transform: true
-    wait_for_datum: false
+    wait_for_datum: true
+    datum: [42.3005, -83.6987, 0.0, map, base_link]
     transform_timeout: 0.1
     delay: 3.0
     zero_altitude: true
