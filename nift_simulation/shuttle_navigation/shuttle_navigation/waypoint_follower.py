@@ -69,7 +69,11 @@ class WaypointFollowerGlobal(Node):
 
     def path_callback(self, msg: Path):
         if len(msg.poses) < 2:
-            self.get_logger().warn('Received /planned_path with fewer than 2 poses; ignoring')
+            self.waypoints = []
+            self.current_wp_idx = 0
+            self.goal_reached = False
+            self._stop_robot()
+            self.get_logger().warn('Received /planned_path with fewer than 2 poses; cleared current route')
             return
 
         self.waypoints = [

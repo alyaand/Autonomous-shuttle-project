@@ -52,7 +52,9 @@ class WaypointNode(Node):
         self.latest_goal = None
         self.latest_map_point_local = None
         self.latest_start_lanelet = None
+        self.latest_start_point_abs = None
         self.latest_goal_point_local = None
+        self.latest_goal_point_abs = None
         self.display_offset_x = 0.0
         self.display_offset_y = 0.0
         self.display_alignment_initialized = True
@@ -166,6 +168,7 @@ class WaypointNode(Node):
         self.latest_map_point_local = lanelet2.core.BasicPoint2d(local_x, local_y)
 
         query_pt = lanelet2.core.BasicPoint2d(map_point_abs.x, map_point_abs.y)
+        self.latest_start_point_abs = query_pt
         nearest = lanelet2.geometry.findNearest(self.lanelet_map.laneletLayer, query_pt, 1)
 
         if len(nearest) == 0:
@@ -202,6 +205,7 @@ class WaypointNode(Node):
 
         start_x_abs, start_y_abs = self._display_to_lanelet_xy(start_x, start_y)
         start_pt = lanelet2.core.BasicPoint2d(start_x_abs, start_y_abs)
+        self.latest_start_point_abs = start_pt
         nearest = lanelet2.geometry.findNearest(
             self.lanelet_map.laneletLayer,
             start_pt,
@@ -241,6 +245,7 @@ class WaypointNode(Node):
 
         start_x_abs, start_y_abs = self._display_to_lanelet_xy(start_x, start_y)
         start_pt = lanelet2.core.BasicPoint2d(start_x_abs, start_y_abs)
+        self.latest_start_point_abs = start_pt
         nearest = lanelet2.geometry.findNearest(
             self.lanelet_map.laneletLayer,
             start_pt,
@@ -284,6 +289,7 @@ class WaypointNode(Node):
             msg.pose.position.y
         )
         goal_pt = lanelet2.core.BasicPoint2d(goal_x_abs, goal_y_abs)
+        self.latest_goal_point_abs = goal_pt
         self.latest_goal_point_local = lanelet2.core.BasicPoint2d(
             msg.pose.position.x,
             msg.pose.position.y,
@@ -317,7 +323,11 @@ class WaypointNode(Node):
     def plan_and_publish(self, start_lanelet, goal_lanelet):
         if start_lanelet.id == goal_lanelet.id:
             self.get_logger().warn('Start and goal are on the same lanelet')
-            path_msg = self.build_path_from_lanelets([start_lanelet])
+            path_msg = self.build_path_from_lanelets(
+                [start_lanelet],
+                start_point_abs=self.latest_start_point_abs,
+                goal_point_abs=self.latest_goal_point_abs,
+            )
             self.path_pub.publish(path_msg)
             self.publish_route_markers(path_msg)
             self.get_logger().info(f'Published planned_path with {len(path_msg.poses)} poses')
@@ -326,6 +336,7 @@ class WaypointNode(Node):
         route = self.routing_graph.getRoute(start_lanelet, goal_lanelet, 0)
 
         if route is None:
+            self.publish_empty_path()
             self.clear_route_markers()
             self.get_logger().warn(
                 f'No route found from lanelet {start_lanelet.id} to {goal_lanelet.id}'
@@ -336,6 +347,7 @@ class WaypointNode(Node):
 
         if shortest_path is None or len(shortest_path) == 0:
             self.get_logger().warn('Route found, but shortestPath is empty')
+            self.publish_empty_path()
             self.clear_route_markers()
             return
 
@@ -345,28 +357,46 @@ class WaypointNode(Node):
             f'from {start_lanelet.id} to {goal_lanelet.id}'
         )
 
-        path_msg = self.build_path_from_lanelets(lanelets)
+        path_msg = self.build_path_from_lanelets(
+            lanelets,
+            start_point_abs=self.latest_start_point_abs,
+            goal_point_abs=self.latest_goal_point_abs,
+        )
         self.path_pub.publish(path_msg)
         self.publish_route_markers(path_msg)
         self.get_logger().info(f'Published planned_path with {len(path_msg.poses)} poses')
 
-    def build_path_from_lanelets(self, lanelets):
+    def build_path_from_lanelets(self, lanelets, start_point_abs=None, goal_point_abs=None):
         path_msg = Path()
         path_msg.header.stamp = self.get_clock().now().to_msg()
         path_msg.header.frame_id = 'map'
 
+        path_points_abs = []
+
+        for idx, ll in enumerate(lanelets):
+            centerline = [(pt.x, pt.y) for pt in ll.centerline]
+
+            if len(centerline) == 0:
+                continue
+
+            if len(lanelets) == 1 and start_point_abs is not None and goal_point_abs is not None:
+                centerline = self._trim_polyline_between_points(
+                    centerline,
+                    start_point_abs,
+                    goal_point_abs,
+                )
+            elif idx == 0 and start_point_abs is not None:
+                centerline = self._trim_polyline_from_point(centerline, start_point_abs)
+            elif idx == len(lanelets) - 1 and goal_point_abs is not None:
+                centerline = self._trim_polyline_to_point(centerline, goal_point_abs)
+
+            for x_abs, y_abs in centerline:
+                self._append_unique_xy(path_points_abs, x_abs, y_abs)
+
         path_points = []
-
-        for ll in lanelets:
-            centerline = ll.centerline
-
-            for pt in centerline:
-                local_x, local_y = self._to_display_xy(pt.x, pt.y)
-                if path_points:
-                    last_x, last_y = path_points[-1]
-                    if abs(last_x - local_x) < 1e-6 and abs(last_y - local_y) < 1e-6:
-                        continue
-                path_points.append((local_x, local_y))
+        for x_abs, y_abs in path_points_abs:
+            local_x, local_y = self._to_display_xy(x_abs, y_abs)
+            self._append_unique_xy(path_points, local_x, local_y)
 
         sampled_points = self._downsample_path_points(path_points)
 
@@ -380,6 +410,12 @@ class WaypointNode(Node):
             path_msg.poses.append(pose)
 
         return path_msg
+
+    def publish_empty_path(self):
+        path_msg = Path()
+        path_msg.header.stamp = self.get_clock().now().to_msg()
+        path_msg.header.frame_id = 'map'
+        self.path_pub.publish(path_msg)
 
     def publish_map_markers(self):
         marker_array = MarkerArray()
@@ -582,6 +618,95 @@ class WaypointNode(Node):
             sampled_points.append(last_point)
 
         return sampled_points
+
+    def _append_unique_xy(self, points, x, y):
+        if points:
+            last_x, last_y = points[-1]
+            if abs(last_x - x) < 1e-6 and abs(last_y - y) < 1e-6:
+                return
+        points.append((x, y))
+
+    def _project_point_to_polyline(self, polyline, query_point_abs):
+        if len(polyline) == 1:
+            return {
+                'seg_index': 0,
+                'point': polyline[0],
+                'arc_length': 0.0,
+            }
+
+        qx = query_point_abs.x
+        qy = query_point_abs.y
+
+        best = None
+        cumulative_length = 0.0
+
+        for idx in range(len(polyline) - 1):
+            x1, y1 = polyline[idx]
+            x2, y2 = polyline[idx + 1]
+            dx = x2 - x1
+            dy = y2 - y1
+            seg_len_sq = dx * dx + dy * dy
+            seg_len = math.sqrt(seg_len_sq)
+
+            if seg_len_sq <= 1e-12:
+                proj_x, proj_y = x1, y1
+                t = 0.0
+                arc_length = cumulative_length
+            else:
+                t = ((qx - x1) * dx + (qy - y1) * dy) / seg_len_sq
+                t = max(0.0, min(1.0, t))
+                proj_x = x1 + t * dx
+                proj_y = y1 + t * dy
+                arc_length = cumulative_length + t * seg_len
+
+            dist_sq = (qx - proj_x) ** 2 + (qy - proj_y) ** 2
+
+            if best is None or dist_sq < best['dist_sq']:
+                best = {
+                    'seg_index': idx,
+                    'point': (proj_x, proj_y),
+                    'arc_length': arc_length,
+                    'dist_sq': dist_sq,
+                }
+
+            cumulative_length += seg_len
+
+        return best
+
+    def _trim_polyline_from_point(self, polyline, query_point_abs):
+        projection = self._project_point_to_polyline(polyline, query_point_abs)
+        trimmed = []
+        self._append_unique_xy(trimmed, *projection['point'])
+        for point in polyline[projection['seg_index'] + 1:]:
+            self._append_unique_xy(trimmed, *point)
+        return trimmed
+
+    def _trim_polyline_to_point(self, polyline, query_point_abs):
+        projection = self._project_point_to_polyline(polyline, query_point_abs)
+        trimmed = []
+        for point in polyline[:projection['seg_index'] + 1]:
+            self._append_unique_xy(trimmed, *point)
+        self._append_unique_xy(trimmed, *projection['point'])
+        return trimmed
+
+    def _trim_polyline_between_points(self, polyline, start_point_abs, goal_point_abs):
+        start_projection = self._project_point_to_polyline(polyline, start_point_abs)
+        goal_projection = self._project_point_to_polyline(polyline, goal_point_abs)
+
+        if goal_projection['arc_length'] < start_projection['arc_length']:
+            self.get_logger().warn(
+                'Goal projects behind start on the same lanelet; using direct clipped segment'
+            )
+            return [start_projection['point'], goal_projection['point']]
+
+        trimmed = []
+        self._append_unique_xy(trimmed, *start_projection['point'])
+
+        for point in polyline[start_projection['seg_index'] + 1:goal_projection['seg_index'] + 1]:
+            self._append_unique_xy(trimmed, *point)
+
+        self._append_unique_xy(trimmed, *goal_projection['point'])
+        return trimmed
 
     def _nearest_lanelet_point_local(self, lanelet_obj, query_point_abs):
         nearest_pt = None
