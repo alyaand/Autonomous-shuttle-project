@@ -16,7 +16,7 @@ from lanelet2.routing import RoutingGraph
 
 from sensor_msgs.msg import NavSatFix
 
-from geometry_msgs.msg import PoseStamped, Point
+from geometry_msgs.msg import PoseStamped, Point, PoseWithCovarianceStamped
 from nav_msgs.msg import Path
 from visualization_msgs.msg import Marker, MarkerArray
 from std_msgs.msg import ColorRGBA
@@ -50,7 +50,9 @@ class WaypointNode(Node):
         self.latest_goal_point_local = None
         self.display_offset_x = 0.0
         self.display_offset_y = 0.0
-        self.display_alignment_initialized = False
+        self.display_alignment_initialized = True
+        self.pending_goal_until_start = False
+        self.manual_start_selected = False
 
         latched_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
@@ -72,6 +74,7 @@ class WaypointNode(Node):
         projected_origin = self.projector.forward(origin_point)
         self.map_origin_x = projected_origin.x
         self.map_origin_y = projected_origin.y
+        self._initialize_display_offset_from_map()
 
         self.traffic_rules = lanelet2.traffic_rules.create(
             Locations.Germany,
@@ -94,6 +97,12 @@ class WaypointNode(Node):
             PoseStamped,
             '/goal_pose',
             self.goal_callback,
+            10
+        )
+        self.sub_initial_pose = self.create_subscription(
+            PoseWithCovarianceStamped,
+            '/initialpose',
+            self.initial_pose_callback,
             10
         )
 
@@ -122,13 +131,22 @@ class WaypointNode(Node):
 
         self.get_logger().info(
             f'Subscribing to position fixes on {self.fix_topic}; '
-            f'publishing local-frame markers in map coordinates'
+            f'publishing map-centered markers; use /initialpose for manual start'
         )
 
         self.publish_map_markers()
         self.map_timer = self.create_timer(self.map_publish_period_s, self.publish_map_markers)
 
     def fix_callback(self, msg: NavSatFix):
+        if self.manual_start_selected:
+            return
+
+        if self.fix_count == 0:
+            self.get_logger().info(
+                f'Received first GPS fix on {self.fix_topic}: '
+                f'lat={msg.latitude:.8f}, lon={msg.longitude:.8f}, alt={msg.altitude:.3f}'
+            )
+
         map_point_abs = self.projector.forward(
             lanelet2.core.GPSPoint(msg.latitude, msg.longitude, msg.altitude)
         )
@@ -146,19 +164,11 @@ class WaypointNode(Node):
         nearest_dist, nearest_lanelet = nearest[0]
         self.latest_start_lanelet = nearest_lanelet
 
-        if self.auto_align_to_first_fix and not self.display_alignment_initialized:
-            nearest_lane_pt_local = self._nearest_lanelet_point_local(nearest_lanelet, query_pt)
-            self.display_offset_x = nearest_lane_pt_local.x - local_x
-            self.display_offset_y = nearest_lane_pt_local.y - local_y
-            self.display_alignment_initialized = True
-            self.get_logger().info(
-                'Aligned lanelet display frame to first GPS fix: '
-                f'offset_x={self.display_offset_x:.3f}, '
-                f'offset_y={self.display_offset_y:.3f}'
-            )
-            self.publish_map_markers()
-
         self.publish_start_goal_markers()
+        if self.pending_goal_until_start and self.latest_goal is not None:
+            self.pending_goal_until_start = False
+            self.get_logger().info('Re-processing queued goal_pose after GPS start update')
+            self._handle_goal(self.latest_goal)
 
         self.fix_count += 1
         if self.fix_count % 10 == 0:
@@ -169,12 +179,50 @@ class WaypointNode(Node):
                 f'start lanelet id={nearest_lanelet.id}, dist={nearest_dist:.3f}'
             )
 
+    def initial_pose_callback(self, msg: PoseWithCovarianceStamped):
+        start_x = msg.pose.pose.position.x
+        start_y = msg.pose.pose.position.y
+
+        self.manual_start_selected = True
+        self.latest_map_point_local = lanelet2.core.BasicPoint2d(start_x, start_y)
+
+        start_x_abs, start_y_abs = self._display_to_lanelet_xy(start_x, start_y)
+        start_pt = lanelet2.core.BasicPoint2d(start_x_abs, start_y_abs)
+        nearest = lanelet2.geometry.findNearest(
+            self.lanelet_map.laneletLayer,
+            start_pt,
+            1
+        )
+
+        if len(nearest) == 0:
+            self.latest_start_lanelet = None
+            self.publish_start_goal_markers()
+            self.get_logger().warn('No nearest start lanelet found for /initialpose')
+            return
+
+        start_dist, start_lanelet = nearest[0]
+        self.latest_start_lanelet = start_lanelet
+        self.publish_start_goal_markers()
+
+        self.get_logger().info(
+            f'Received manual start /initialpose: x={start_x:.3f}, y={start_y:.3f} | '
+            f'start lanelet id={start_lanelet.id}, dist={start_dist:.3f}'
+        )
+
+        if self.pending_goal_until_start and self.latest_goal is not None:
+            self.pending_goal_until_start = False
+            self.get_logger().info('Re-processing queued goal_pose after /initialpose')
+            self._handle_goal(self.latest_goal)
+
     def goal_callback(self, msg: PoseStamped):
         self.latest_goal = msg
+        self._handle_goal(msg)
 
-        if self.auto_align_to_first_fix and not self.display_alignment_initialized:
+    def _handle_goal(self, msg: PoseStamped):
+        if self.latest_start_lanelet is None:
+            self.pending_goal_until_start = True
             self.get_logger().warn(
-                'Ignoring goal_pose until the first GPS fix arrives and the lanelet map is aligned'
+                'Queued goal_pose until a valid start point is available from /initialpose or GPS'
             )
             return
 
@@ -440,6 +488,32 @@ class WaypointNode(Node):
 
         marker_array.markers.append(delete_marker)
         self.route_marker_pub.publish(marker_array)
+
+    def _initialize_display_offset_from_map(self):
+        min_x = None
+        min_y = None
+        max_x = None
+        max_y = None
+
+        for ll in self.lanelet_map.laneletLayer:
+            for pt in ll.centerline:
+                local_x, local_y = self._to_local_xy(pt.x, pt.y)
+                min_x = local_x if min_x is None else min(min_x, local_x)
+                min_y = local_y if min_y is None else min(min_y, local_y)
+                max_x = local_x if max_x is None else max(max_x, local_x)
+                max_y = local_y if max_y is None else max(max_y, local_y)
+
+        if min_x is None or min_y is None or max_x is None or max_y is None:
+            self.get_logger().warn('Lanelet map center could not be computed; using zero display offset')
+            return
+
+        self.display_offset_x = 0.5 * (min_x + max_x)
+        self.display_offset_y = 0.5 * (min_y + max_y)
+        self.get_logger().info(
+            'Centered lanelet map in RViz display frame: '
+            f'offset_x={self.display_offset_x:.3f}, '
+            f'offset_y={self.display_offset_y:.3f}'
+        )
 
     def _nearest_lanelet_point_local(self, lanelet_obj, query_point_abs):
         nearest_pt = None
