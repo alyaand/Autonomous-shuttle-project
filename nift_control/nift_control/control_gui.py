@@ -38,7 +38,7 @@ class ControlGuiNode(Node):
         self._build_combined_telemetry_ui()
         self._build_mode_selector_ui()
         self._build_twist_control_ui()
-        # self._build_manual_can_ui()
+        self._build_manual_can_ui()
         self._build_tuning_ui()
 
         # E-Stop (Space binding removed)

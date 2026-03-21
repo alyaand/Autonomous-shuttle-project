@@ -62,21 +62,6 @@ class PidGrapher(Node):
         self.fig.canvas.draw()
         self.fig.canvas.flush_events()
 
-    def save_final_plot(self):
-        """Saves the current view of the graph to the logs folder."""
-        log_dir = os.path.join(os.getcwd(), 'src', 'nift_control', 'test_logs')
-        if not os.path.exists(log_dir):
-            os.makedirs(log_dir)
-            
-        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        save_path = os.path.join(log_dir, f'pid_plot_{timestamp}.png')
-        
-        self.get_logger().info(f"Saving final plot to {save_path}")
-        # Stop interactive mode to save a clean static image
-        plt.ioff()
-        self.fig.savefig(save_path)
-        self.get_logger().info("Plot saved successfully.")
-
 def main(args=None):
     rclpy.init(args=args)
     node = PidGrapher()
@@ -84,7 +69,6 @@ def main(args=None):
         rclpy.spin(node)
     except KeyboardInterrupt:
         node.get_logger().info('Grapher stopping...')
-        node.save_final_plot() # Save the image on Ctrl+C
     finally:
         node.destroy_node()
         rclpy.shutdown()

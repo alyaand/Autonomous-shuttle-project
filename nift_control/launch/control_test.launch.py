@@ -36,19 +36,11 @@ def generate_launch_description():
             output='screen'
         ),
 
-        # 4. Logger
-        # Node(
-        #     package='nift_control',
-        #     executable='pid_logger',
-        #     name='pid_logger',
-        #     output='screen'
-        # ),
-
-        # 5. Grapher
-        # Node(
-        #     package='nift_control',
-        #     executable='pid_grapher',
-        #     name='pid_grapher',
-        #     output='screen'
-        # )
+        # 4. Grapher
+        Node(
+            package='nift_control',
+            executable='pid_grapher',
+            name='pid_grapher',
+            output='screen'
+        )
     ])
