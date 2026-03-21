@@ -38,11 +38,11 @@ class WaypointNode(Node):
         self.declare_parameter('path_downsample_stride', 5)
         self.declare_parameter('vehicle_wheelbase_m', 2.082)
         self.declare_parameter('vehicle_max_steering_angle_rad', 0.2618)
-        self.declare_parameter('planning_min_turn_radius_margin', 1.25)
-        self.declare_parameter('relaxed_turn_radius_margin', 1.00)
+        self.declare_parameter('planning_min_turn_radius_margin', 1.10)
+        self.declare_parameter('relaxed_turn_radius_margin', 0.85)
         self.declare_parameter('curvature_check_point_step', 3)
-        self.declare_parameter('max_candidate_routes', 20)
-        self.declare_parameter('max_search_expansions', 1500)
+        self.declare_parameter('max_candidate_routes', 40)
+        self.declare_parameter('max_search_expansions', 3000)
         self.declare_parameter('allow_lane_changes_in_search', False)
 
         self.map_file = self.get_parameter('map_file').value

@@ -1,12 +1,14 @@
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
+from rclpy.time import Time
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry
 from nav_msgs.msg import Path
 from visualization_msgs.msg import Marker
 import math
 import numpy as np
+from tf2_ros import Buffer, TransformException, TransformListener
 from .navigation_utils import NavAlgos
 
 # Constants
@@ -28,9 +30,15 @@ class WaypointFollowerGlobal(Node):
         )
 
         self.declare_parameter('odom_topic', '/ackermann_like_controller/odom')
+        self.declare_parameter('base_frame', 'base_link')
+        self.declare_parameter('path_frame', 'map')
         self.declare_parameter('goal_tolerance_m', NAV_GOAL_TOLERANCE)
         self.odom_topic = self.get_parameter('odom_topic').value
+        self.base_frame = self.get_parameter('base_frame').value
+        self.path_frame = self.get_parameter('path_frame').value
         self.goal_tolerance_m = float(self.get_parameter('goal_tolerance_m').value)
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
         
         # Publishers and Subscribers
         self.odom_sub = self.create_subscription(Odometry, self.odom_topic, self.odom_callback, 10)
@@ -51,6 +59,7 @@ class WaypointFollowerGlobal(Node):
         self.curr_vel = 0.0
         self.goal_reached = False
         self.has_odom_pose = False
+        self.using_tf_pose = False
         
         self.timer = self.create_timer(0.1, self.control_loop)
         self.get_logger().info(
@@ -88,9 +97,35 @@ class WaypointFollowerGlobal(Node):
         self.get_logger().info(f'Received new planned_path with {len(self.waypoints)} waypoints')
 
     def get_robot_pose(self):
-        if self.has_odom_pose:
+        try:
+            transform = self.tf_buffer.lookup_transform(
+                self.path_frame,
+                self.base_frame,
+                Time(),
+            )
+            translation = transform.transform.translation
+            rotation = transform.transform.rotation
+            self.curr_x = translation.x
+            self.curr_y = translation.y
+            self.curr_yaw = math.atan2(
+                2 * (rotation.w * rotation.z + rotation.x * rotation.y),
+                1 - 2 * (rotation.y * rotation.y + rotation.z * rotation.z)
+            )
+            self.using_tf_pose = True
             return True
-        self.get_logger().info(f'Waiting for odometry on {self.odom_topic}')
+        except TransformException:
+            pass
+
+        if self.has_odom_pose:
+            if self.using_tf_pose:
+                self.get_logger().warn(
+                    f'Lost TF pose {self.path_frame}->{self.base_frame}; falling back to odometry'
+                )
+            self.using_tf_pose = False
+            return True
+        self.get_logger().info(
+            f'Waiting for {self.path_frame}->{self.base_frame} TF or odometry on {self.odom_topic}'
+        )
         return False
 
     def control_loop(self):

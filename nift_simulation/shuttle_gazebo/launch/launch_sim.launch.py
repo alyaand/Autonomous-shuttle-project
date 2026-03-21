@@ -57,21 +57,15 @@ def generate_launch_description():
         parameters=[robot_description, {'use_sim_time': use_sim_time_config}]
     )
 
-    static_map_to_odom = Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        name='static_map_to_odom',
-        arguments=['0', '0', '0', '0', '0', '0', 'map', 'odom'],
-        output='screen',
-        parameters=[{'use_sim_time': use_sim_time_config}]
-    )
-
     initialpose_teleport = Node(
         package='shuttle_gazebo',
         executable='initialpose_teleport.py',
         name='initialpose_teleport',
         output='screen',
-        parameters=[{'use_sim_time': use_sim_time_config}]
+        parameters=[{
+            'use_sim_time': use_sim_time_config,
+            'odom_topic': '/ackermann_like_controller/odom',
+        }]
     )
 
     spawn_entity = Node(
@@ -122,7 +116,6 @@ def generate_launch_description():
         gazebo,
         rviz,
         node_robot_state_publisher,
-        static_map_to_odom,
         initialpose_teleport,
         spawn_entity,
     ])
