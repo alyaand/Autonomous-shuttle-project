@@ -57,6 +57,15 @@ def generate_launch_description():
         parameters=[robot_description, {'use_sim_time': use_sim_time_config}]
     )
 
+    static_map_to_odom = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='static_map_to_odom',
+        arguments=['0', '0', '0', '0', '0', '0', 'map', 'odom'],
+        output='screen',
+        parameters=[{'use_sim_time': use_sim_time_config}]
+    )
+
     spawn_entity = Node(
         package='gazebo_ros',
         executable='spawn_entity.py',
@@ -105,5 +114,6 @@ def generate_launch_description():
         gazebo,
         rviz,
         node_robot_state_publisher,
+        static_map_to_odom,
         spawn_entity,
     ])

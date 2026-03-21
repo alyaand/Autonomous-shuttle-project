@@ -32,6 +32,7 @@ class WaypointNode(Node):
         self.declare_parameter('odom_topic', '/ackermann_like_controller/odom')
         self.declare_parameter('map_publish_period_s', 1.0)
         self.declare_parameter('auto_align_to_first_fix', True)
+        self.declare_parameter('path_downsample_stride', 5)
 
         self.map_file = self.get_parameter('map_file').value
         self.map_origin_lat = self.get_parameter('map_origin_lat').value
@@ -40,6 +41,7 @@ class WaypointNode(Node):
         self.odom_topic = self.get_parameter('odom_topic').value
         self.map_publish_period_s = self.get_parameter('map_publish_period_s').value
         self.auto_align_to_first_fix = self.get_parameter('auto_align_to_first_fix').value
+        self.path_downsample_stride = max(1, int(self.get_parameter('path_downsample_stride').value))
 
         if not self.map_file:
             self.get_logger().error('map_file parameter is empty')
@@ -140,7 +142,8 @@ class WaypointNode(Node):
 
         self.get_logger().info(
             f'Subscribing to GNSS on {self.fix_topic} and odom on {self.odom_topic}; '
-            f'publishing map-centered markers; use /initialpose to override the auto start'
+            f'publishing map-centered markers; use /initialpose to override the auto start; '
+            f'path downsample stride={self.path_downsample_stride}'
         )
 
         self.publish_map_markers()
@@ -352,29 +355,29 @@ class WaypointNode(Node):
         path_msg.header.stamp = self.get_clock().now().to_msg()
         path_msg.header.frame_id = 'map'
 
-        first_point = True
+        path_points = []
 
         for ll in lanelets:
             centerline = ll.centerline
 
             for pt in centerline:
-                # 避免相鄰 lanelet 重複塞同一個交界點
-                if (not first_point and len(path_msg.poses) > 0):
-                    last_pose = path_msg.poses[-1]
-                    if abs(last_pose.pose.position.x - pt.x) < 1e-6 and \
-                       abs(last_pose.pose.position.y - pt.y) < 1e-6:
-                        continue
-
-                pose = PoseStamped()
-                pose.header = path_msg.header
                 local_x, local_y = self._to_display_xy(pt.x, pt.y)
-                pose.pose.position.x = local_x
-                pose.pose.position.y = local_y
-                pose.pose.position.z = 0.0
-                pose.pose.orientation.w = 1.0
+                if path_points:
+                    last_x, last_y = path_points[-1]
+                    if abs(last_x - local_x) < 1e-6 and abs(last_y - local_y) < 1e-6:
+                        continue
+                path_points.append((local_x, local_y))
 
-                path_msg.poses.append(pose)
-                first_point = False
+        sampled_points = self._downsample_path_points(path_points)
+
+        for x, y in sampled_points:
+            pose = PoseStamped()
+            pose.header = path_msg.header
+            pose.pose.position.x = x
+            pose.pose.position.y = y
+            pose.pose.position.z = 0.0
+            pose.pose.orientation.w = 1.0
+            path_msg.poses.append(pose)
 
         return path_msg
 
@@ -564,6 +567,21 @@ class WaypointNode(Node):
             f'offset_x={self.display_offset_x:.3f}, '
             f'offset_y={self.display_offset_y:.3f}'
         )
+
+    def _downsample_path_points(self, path_points):
+        if len(path_points) <= 2 or self.path_downsample_stride <= 1:
+            return path_points
+
+        sampled_points = [path_points[0]]
+
+        for idx in range(self.path_downsample_stride, len(path_points) - 1, self.path_downsample_stride):
+            sampled_points.append(path_points[idx])
+
+        last_point = path_points[-1]
+        if sampled_points[-1] != last_point:
+            sampled_points.append(last_point)
+
+        return sampled_points
 
     def _nearest_lanelet_point_local(self, lanelet_obj, query_point_abs):
         nearest_pt = None
