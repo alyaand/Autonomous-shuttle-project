@@ -19,7 +19,8 @@ class InitialPoseTeleport(Node):
         self.service_name = self.get_parameter('service_name').value
         self.teleport_z = float(self.get_parameter('teleport_z').value)
 
-        self.client = self.create_client(SetEntityState, self.service_name)
+        self.clients = {}
+        self.active_service_name = None
         self.sub = self.create_subscription(
             PoseWithCovarianceStamped,
             '/initialpose',
@@ -32,9 +33,16 @@ class InitialPoseTeleport(Node):
         )
 
     def initial_pose_callback(self, msg: PoseWithCovarianceStamped):
-        if not self.client.wait_for_service(timeout_sec=1.0):
+        client, service_name = self._get_available_client()
+        if client is None:
+            available = [
+                name for name, _types in self.get_service_names_and_types()
+                if 'set_entity_state' in name or 'set_model_state' in name
+            ]
             self.get_logger().warn(
-                f'Service {self.service_name} is not available; cannot teleport vehicle'
+                'No Gazebo state-set service is available; cannot teleport vehicle. '
+                f'Tried {[self.service_name, "/gazebo/set_entity_state"]}. '
+                f'Currently visible matching services: {available}'
             )
             return
 
@@ -47,10 +55,31 @@ class InitialPoseTeleport(Node):
         request.state.pose.orientation = msg.pose.pose.orientation
         request.state.reference_frame = 'world'
 
-        future = self.client.call_async(request)
-        future.add_done_callback(self._make_response_callback(msg))
+        future = client.call_async(request)
+        future.add_done_callback(self._make_response_callback(msg, service_name))
 
-    def _make_response_callback(self, msg: PoseWithCovarianceStamped):
+    def _candidate_service_names(self):
+        names = [self.service_name]
+        if self.service_name != '/gazebo/set_entity_state':
+            names.append('/gazebo/set_entity_state')
+        return names
+
+    def _get_available_client(self):
+        for service_name in self._candidate_service_names():
+            client = self.clients.get(service_name)
+            if client is None:
+                client = self.create_client(SetEntityState, service_name)
+                self.clients[service_name] = client
+
+            if client.wait_for_service(timeout_sec=0.2):
+                if self.active_service_name != service_name:
+                    self.active_service_name = service_name
+                    self.get_logger().info(f'Using Gazebo teleport service {service_name}')
+                return client, service_name
+
+        return None, None
+
+    def _make_response_callback(self, msg: PoseWithCovarianceStamped, service_name: str):
         def _callback(future):
             try:
                 response = future.result()
@@ -62,7 +91,8 @@ class InitialPoseTeleport(Node):
                 self.get_logger().info(
                     'Teleported vehicle to '
                     f'x={msg.pose.pose.position.x:.3f}, '
-                    f'y={msg.pose.pose.position.y:.3f}'
+                    f'y={msg.pose.pose.position.y:.3f} '
+                    f'via {service_name}'
                 )
             else:
                 self.get_logger().warn(f'Gazebo rejected teleport request: {response.status_message}')
