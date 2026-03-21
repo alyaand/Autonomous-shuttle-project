@@ -30,12 +30,14 @@ class WaypointNode(Node):
         self.declare_parameter('map_origin_lon', -83.6987)
         self.declare_parameter('fix_topic', '/gnss/fix')
         self.declare_parameter('map_publish_period_s', 1.0)
+        self.declare_parameter('auto_align_to_first_fix', True)
 
         self.map_file = self.get_parameter('map_file').value
         self.map_origin_lat = self.get_parameter('map_origin_lat').value
         self.map_origin_lon = self.get_parameter('map_origin_lon').value
         self.fix_topic = self.get_parameter('fix_topic').value
         self.map_publish_period_s = self.get_parameter('map_publish_period_s').value
+        self.auto_align_to_first_fix = self.get_parameter('auto_align_to_first_fix').value
 
         if not self.map_file:
             self.get_logger().error('map_file parameter is empty')
@@ -46,6 +48,9 @@ class WaypointNode(Node):
         self.latest_map_point_local = None
         self.latest_start_lanelet = None
         self.latest_goal_point_local = None
+        self.display_offset_x = 0.0
+        self.display_offset_y = 0.0
+        self.display_alignment_initialized = False
 
         latched_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
@@ -140,6 +145,19 @@ class WaypointNode(Node):
 
         nearest_dist, nearest_lanelet = nearest[0]
         self.latest_start_lanelet = nearest_lanelet
+
+        if self.auto_align_to_first_fix and not self.display_alignment_initialized:
+            nearest_lane_pt_local = self._nearest_lanelet_point_local(nearest_lanelet, query_pt)
+            self.display_offset_x = nearest_lane_pt_local.x - local_x
+            self.display_offset_y = nearest_lane_pt_local.y - local_y
+            self.display_alignment_initialized = True
+            self.get_logger().info(
+                'Aligned lanelet display frame to first GPS fix: '
+                f'offset_x={self.display_offset_x:.3f}, '
+                f'offset_y={self.display_offset_y:.3f}'
+            )
+            self.publish_map_markers()
+
         self.publish_start_goal_markers()
 
         self.fix_count += 1
@@ -154,7 +172,13 @@ class WaypointNode(Node):
     def goal_callback(self, msg: PoseStamped):
         self.latest_goal = msg
 
-        goal_x_abs, goal_y_abs = self._to_lanelet_xy(
+        if self.auto_align_to_first_fix and not self.display_alignment_initialized:
+            self.get_logger().warn(
+                'Ignoring goal_pose until the first GPS fix arrives and the lanelet map is aligned'
+            )
+            return
+
+        goal_x_abs, goal_y_abs = self._display_to_lanelet_xy(
             msg.pose.position.x,
             msg.pose.position.y
         )
@@ -245,7 +269,7 @@ class WaypointNode(Node):
 
                 pose = PoseStamped()
                 pose.header = path_msg.header
-                local_x, local_y = self._to_local_xy(pt.x, pt.y)
+                local_x, local_y = self._to_display_xy(pt.x, pt.y)
                 pose.pose.position.x = local_x
                 pose.pose.position.y = local_y
                 pose.pose.position.z = 0.0
@@ -276,11 +300,11 @@ class WaypointNode(Node):
 
             for i in range(len(pts) - 1):
                 p1 = Point()
-                p1.x, p1.y = self._to_local_xy(pts[i].x, pts[i].y)
+                p1.x, p1.y = self._to_display_xy(pts[i].x, pts[i].y)
                 p1.z = 0.0
 
                 p2 = Point()
-                p2.x, p2.y = self._to_local_xy(pts[i + 1].x, pts[i + 1].y)
+                p2.x, p2.y = self._to_display_xy(pts[i + 1].x, pts[i + 1].y)
                 p2.z = 0.0
 
                 marker.points.append(p1)
@@ -417,8 +441,33 @@ class WaypointNode(Node):
         marker_array.markers.append(delete_marker)
         self.route_marker_pub.publish(marker_array)
 
+    def _nearest_lanelet_point_local(self, lanelet_obj, query_point_abs):
+        nearest_pt = None
+        nearest_dist_sq = None
+
+        for pt in lanelet_obj.centerline:
+            dx = pt.x - query_point_abs.x
+            dy = pt.y - query_point_abs.y
+            dist_sq = dx * dx + dy * dy
+
+            if nearest_dist_sq is None or dist_sq < nearest_dist_sq:
+                nearest_dist_sq = dist_sq
+                nearest_pt = pt
+
+        local_x, local_y = self._to_local_xy(nearest_pt.x, nearest_pt.y)
+        return lanelet2.core.BasicPoint2d(local_x, local_y)
+
     def _to_lanelet_xy(self, local_x, local_y):
         return local_x + self.map_origin_x, local_y + self.map_origin_y
+
+    def _display_to_lanelet_xy(self, display_x, display_y):
+        local_x = display_x + self.display_offset_x
+        local_y = display_y + self.display_offset_y
+        return self._to_lanelet_xy(local_x, local_y)
+
+    def _to_display_xy(self, lanelet_x, lanelet_y):
+        local_x, local_y = self._to_local_xy(lanelet_x, lanelet_y)
+        return local_x - self.display_offset_x, local_y - self.display_offset_y
 
     def _to_local_xy(self, lanelet_x, lanelet_y):
         return lanelet_x - self.map_origin_x, lanelet_y - self.map_origin_y

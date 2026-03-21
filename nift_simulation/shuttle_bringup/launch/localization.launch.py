@@ -47,7 +47,9 @@ def generate_launch_description():
         remappings=[
             ('imu', '/imu/data'),
             ('gps/fix', '/gps/data_1'),
-            ('odometry/filtered', '/odometry/global'), # It needs the global filtered odom to sync
+            # Feed navsat_transform from the local EKF to avoid a feedback loop.
+            # navsat_transform -> /odometry/gps -> global EKF -> map->odom TF
+            ('odometry/filtered', '/odometry/local'),
             ('gps/filtered', '/gps/filtered'),
             ('odometry/gps', '/odometry/gps')
         ]

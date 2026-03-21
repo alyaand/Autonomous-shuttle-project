@@ -52,13 +52,23 @@ class WaypointFollowerGlobal(Node):
         self.curr_yaw = 0.0
         self.curr_vel = 0.0
         self.goal_reached = False
+        self.has_global_odom_pose = False
         
         self.timer = self.create_timer(0.1, self.control_loop)
         self.get_logger().info('Waiting for dynamic paths on /planned_path')
 
     def velocity_callback(self, msg):
-        # We only care about the speed for the adaptive lookahead calculation
-        self.curr_vel = msg.twist.twist.linear.x 
+        # Use the global odometry as a fallback pose source until TF is ready.
+        self.curr_vel = msg.twist.twist.linear.x
+        self.curr_x = msg.pose.pose.position.x
+        self.curr_y = msg.pose.pose.position.y
+
+        q = msg.pose.pose.orientation
+        self.curr_yaw = math.atan2(
+            2 * (q.w * q.z + q.x * q.y),
+            1 - 2 * (q.y * q.y + q.z * q.z)
+        )
+        self.has_global_odom_pose = True
 
     def path_callback(self, msg: Path):
         if len(msg.poses) < 2:
@@ -91,8 +101,10 @@ class WaypointFollowerGlobal(Node):
             self.curr_yaw = math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y * q.y + q.z * q.z))
             return True
         except TransformException as ex:
+            if self.has_global_odom_pose:
+                return True
             self.get_logger().info(f'Could not transform map to base_link: {ex}')
-            return False    
+            return False
 
     def control_loop(self):
         # Update pose from TF instead of Odom topic
