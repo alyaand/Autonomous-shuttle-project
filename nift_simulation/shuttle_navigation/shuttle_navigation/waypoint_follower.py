@@ -10,7 +10,7 @@ import numpy as np
 from .navigation_utils import NavAlgos
 
 # Constants
-NAV_GOAL_TOLERANCE = 1.0        # [m]
+NAV_GOAL_TOLERANCE = 3.5        # [m]
 NAV_PURE_PURSUIT_LD_MIN = 4.0   # [m]
 NAV_PURE_PURSUIT_LD_MAX = 8.0   # [m]
 NAV_BASE_SPEED = 3.5            # [m/s]
@@ -28,7 +28,9 @@ class WaypointFollowerGlobal(Node):
         )
 
         self.declare_parameter('odom_topic', '/ackermann_like_controller/odom')
+        self.declare_parameter('goal_tolerance_m', NAV_GOAL_TOLERANCE)
         self.odom_topic = self.get_parameter('odom_topic').value
+        self.goal_tolerance_m = float(self.get_parameter('goal_tolerance_m').value)
         
         # Publishers and Subscribers
         self.odom_sub = self.create_subscription(Odometry, self.odom_topic, self.odom_callback, 10)
@@ -52,7 +54,8 @@ class WaypointFollowerGlobal(Node):
         
         self.timer = self.create_timer(0.1, self.control_loop)
         self.get_logger().info(
-            f'Waiting for dynamic paths on /planned_path and odometry on {self.odom_topic}'
+            f'Waiting for dynamic paths on /planned_path and odometry on {self.odom_topic}; '
+            f'goal tolerance={self.goal_tolerance_m:.2f} m'
         )
 
     def odom_callback(self, msg):
@@ -105,9 +108,12 @@ class WaypointFollowerGlobal(Node):
         if self.current_wp_idx+1 >= len(self.waypoints) - 1:
             last_wp = self.waypoints[-1]
             dist_final = math.sqrt((last_wp[0]-self.curr_x)**2 + (last_wp[1]-self.curr_y)**2)
-            if dist_final < NAV_GOAL_TOLERANCE:
+            if dist_final < self.goal_tolerance_m:
                 self._stop_robot()
-                self.get_logger().info("Arrived at Final Destination.")
+                self.get_logger().info(
+                    f'Arrived at Final Destination within {dist_final:.2f} m '
+                    f'(tolerance {self.goal_tolerance_m:.2f} m).'
+                )
                 self.goal_reached = True
                 return
 
