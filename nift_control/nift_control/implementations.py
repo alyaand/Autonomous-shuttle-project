@@ -1,6 +1,7 @@
+import math
 import numpy as np
 from nift_control.can_node import Gear
-from .interfaces import LongitudinalController, VehicleBridge
+from .interfaces import LongitudinalController, LateralController, VehicleBridge
 from enum import Enum
 
 class VehicleState(Enum):
@@ -11,6 +12,7 @@ class VehicleState(Enum):
     BRAKING_TO_FORWARD = 4
 
 __all__ = [
+    "PurePursuitController",
     "PIDController",
     "ADRCController",
     "ConstantController",
@@ -19,9 +21,85 @@ __all__ = [
     "VehicleState"
 ]
 
-#===============================================#
-#============== CONTROLLER CLASS ===============#
-#===============================================#
+# ===============================================#
+# ============== LATERAL CONTROLLERS ============#
+# ===============================================#
+class PurePursuitController(LateralController):
+    def __init__(self, wheelbase=2.082, ld_min=4.0, ld_max=8.0, base_speed=3.5):
+        self.L = wheelbase
+        self.ld_min = ld_min
+        self.ld_max = ld_max
+        self.base_speed = base_speed
+
+    def compute(self, curr_x, curr_y, curr_yaw, curr_speed, local_path):
+        if not local_path or len(local_path) < 2:
+            return 0.0, 0.0 # Safety fallback if path is empty
+
+        # Calculate Adaptive Lookahead
+        speed_ratio = np.clip(abs(curr_speed) / self.base_speed, 0.0, 1.0)
+        ld = self.ld_min + (self.ld_max - self.ld_min) * speed_ratio
+
+        # Find the Lookahead Point on the local path
+        tx, ty = self._get_lookahead_point(curr_x, curr_y, ld, local_path)
+
+        # Compute Pure Pursuit Steering Angle
+        # Shift coordinates to rear axle
+        curr_x_rear = curr_x - (self.L / 2.0) * math.cos(curr_yaw)
+        curr_y_rear = curr_y - (self.L / 2.0) * math.sin(curr_yaw)
+
+        dx = tx - curr_x_rear
+        dy = ty - curr_y_rear
+        
+        alpha = math.atan2(dy, dx) - curr_yaw
+        alpha = math.atan2(math.sin(alpha), math.cos(alpha)) # Normalize
+        
+        steering_angle = math.atan2(2.0 * self.L * math.sin(alpha), ld)
+
+        # Calculate Cross Track Error (CTE) against the first path segment
+        p1 = np.array(local_path[0][:2])
+        p2 = np.array(local_path[1][:2])
+        cte = abs(np.cross(p2-p1, p1-np.array([curr_x_rear, curr_y_rear]))) / np.linalg.norm(p2-p1)
+
+        return steering_angle, cte
+
+    def _get_lookahead_point(self, curr_x, curr_y, ld, local_path):
+        """Scans the provided local path segment for the lookahead intersection."""
+        best_point = None
+        curr_pos = np.array([curr_x, curr_y])
+
+        for i in range(len(local_path) - 1):
+            p1 = np.array(local_path[i][:2])
+            p2 = np.array(local_path[i+1][:2])
+
+            V = p2 - p1         
+            D = p1 - curr_pos   
+            
+            a = np.dot(V, V)
+            b = 2 * np.dot(D, V)
+            c = np.dot(D, D) - ld**2
+            discriminant = b**2 - 4*a*c
+
+            if discriminant >= 0:
+                discriminant = math.sqrt(discriminant)
+                t2 = (-b + discriminant) / (2 * a)
+
+                if 0 <= t2 <= 1:
+                    best_point = p1 + t2 * V
+                    break
+
+        if best_point is None:
+            # Fallback to the furthest point in the local path
+            target = local_path[-1]
+            return target[0], target[1]
+
+        return best_point[0], best_point[1]
+
+    def reset(self):
+        pass
+
+# ===============================================#
+# ========== LONGITUDINAL CONTROLLERS ===========#
+# ===============================================#
 class PIDController(LongitudinalController):
     def __init__(self, kp=40.0, ki=0.5, kd=0.1):
         self.kp, self.ki, self.kd = kp, ki, kd
