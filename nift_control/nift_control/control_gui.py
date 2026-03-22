@@ -130,11 +130,11 @@ class ControlGuiNode(Node):
         self.root.bind('<s>', lambda e: self._adjust_speed(-0.1))
         self.root.bind('Down', lambda e: self._adjust_speed(-0.1))
         
-        self.root.bind('<a>', lambda e: self._adjust_steer(1))
-        self.root.bind('Left', lambda e: self._adjust_steer(1))
+        self.root.bind('<a>', lambda e: self._adjust_steer(-1))
+        self.root.bind('Left', lambda e: self._adjust_steer(-1))
         
-        self.root.bind('<d>', lambda e: self._adjust_steer(-1))
-        self.root.bind('Right', lambda e: self._adjust_steer(-1))
+        self.root.bind('<d>', lambda e: self._adjust_steer(1))
+        self.root.bind('Right', lambda e: self._adjust_steer(1))
         
         # Spacebar to zero out steering instantly (very helpful for testing)
         self.root.bind('<space>', lambda e: self.cmd_steer.set(0))
