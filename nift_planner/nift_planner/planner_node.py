@@ -47,7 +47,7 @@ class PlannerNode(Node):
         self.get_logger().info("Planner Node has started. Generating Local Trajectories.")
 
     # ===========================================#
-    # =========== CALLBACK FUNCTIONS ============#
+    #             CALLBACK FUNCTIONS             #
     # ===========================================#
     def gps_vel_callback(self, msg: TwistStamped):
         self.current_speed = msg.twist.linear.x
@@ -57,7 +57,7 @@ class PlannerNode(Node):
         pass
 
     # ===========================================#
-    # ============ HELPER FUNCTIONS =============#
+    #               HELPER FUNCTIONS             #
     # ===========================================#
     def _get_robot_pose(self):
         try:
@@ -113,7 +113,7 @@ class PlannerNode(Node):
         self.publisher_plan.publish(traj_msg)
 
     # ===========================================#
-    # =========== MAIN PLANNER LOGIC ============#
+    #             MAIN PLANNER LOGIC             #
     # ===========================================#
     def plan_loop(self):
         if not self._get_robot_pose():

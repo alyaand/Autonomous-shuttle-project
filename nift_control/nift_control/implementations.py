@@ -21,11 +21,19 @@ __all__ = [
     "VehicleState"
 ]
 
+# Constants
+SHUTTLE_WHEELBASE = 2.082       # [m]
+SHUTTLE_U_LIMIT = 255           # Maximum CAN bus actuator command (0-255)
+NAV_PURE_PURSUIT_LD_MIN = 4.0   # [m]
+NAV_PURE_PURSUIT_LD_MAX = 8.0   # [m]
+NAV_BASE_SPEED = 2.0            # [m/s]
+
 # ===============================================#
-# ============== LATERAL CONTROLLERS ============#
+#               LATERAL CONTROLLERS              #
 # ===============================================#
 class PurePursuitController(LateralController):
-    def __init__(self, wheelbase=2.082, ld_min=4.0, ld_max=8.0, base_speed=3.5):
+    def __init__(self, wheelbase=SHUTTLE_WHEELBASE, ld_min=NAV_PURE_PURSUIT_LD_MIN, 
+                 ld_max=NAV_PURE_PURSUIT_LD_MAX, base_speed=NAV_BASE_SPEED):
         self.L = wheelbase
         self.ld_min = ld_min
         self.ld_max = ld_max
@@ -67,7 +75,10 @@ class PurePursuitController(LateralController):
         best_point = None
         curr_pos = np.array([curr_x, curr_y])
 
-        for i in range(len(local_path) - 1):
+        # RESTRICTION: Only check the first 3 segments to prevent U-turn skipping
+        search_end = min(3, len(local_path) - 1)
+
+        for i in range(search_end):
             p1 = np.array(local_path[i][:2])
             p2 = np.array(local_path[i+1][:2])
 
@@ -88,8 +99,8 @@ class PurePursuitController(LateralController):
                     break
 
         if best_point is None:
-            # Fallback to the furthest point in the local path
-            target = local_path[-1]
+            # FALLBACK: Aim directly at the next immediate waypoint (index 1)
+            target = local_path[min(1, len(local_path) - 1)]
             return target[0], target[1]
 
         return best_point[0], best_point[1]
@@ -98,7 +109,7 @@ class PurePursuitController(LateralController):
         pass
 
 # ===============================================#
-# ========== LONGITUDINAL CONTROLLERS ===========#
+#            LONGITUDINAL CONTROLLERS            #
 # ===============================================#
 class PIDController(LongitudinalController):
     def __init__(self, kp=40.0, ki=0.5, kd=0.1):
@@ -115,8 +126,7 @@ class PIDController(LongitudinalController):
               desired_speed (float): The target speed the system aims to reach.
               dt (float): The time interval since the last update (delta time).
 
-        Returns: The calculated control signal (e.g., throttle or voltage) 
-                 to be applied to the system.
+        Returns: The calculated control signal to be applied to the system.
         """
         error = desired_speed - current_speed
         if self.first_run:
@@ -127,14 +137,17 @@ class PIDController(LongitudinalController):
         derivative = (error - self.previous_error) / dt
         self.previous_error = error
 
-        return (self.kp * error) + (self.ki * self.integral_error) + (self.kd * derivative)
+        u = (self.kp * error) + (self.ki * self.integral_error) + (self.kd * derivative)
+        u_lim = np.clip(u, -SHUTTLE_U_LIMIT, SHUTTLE_U_LIMIT)
+
+        return u_lim
     
     def reset(self):
         self.integral_error = 0.0
         self.first_run = True
 
 class ADRCController(LongitudinalController):
-    def __init__(self, delta=0.05, b0=1, w_cl=2.0, k_eso=5.0, m_lim=(-255, 255)):
+    def __init__(self, delta=0.05, b0=1, w_cl=2.0, k_eso=5.0):
         """
         Initialize the Active Disturbance Rejection Controller (ADRC).
 
@@ -146,11 +159,9 @@ class ADRCController(LongitudinalController):
             b0 (float): Critical gain. How powerfully the throttle actually affects the speed.
             w_cl (float): Bandwidth. How aggressively the controller chases the target.
             k_eso (float): Observer ratio. How much faster the Observer thinks compared to the controller.
-            m_lim (tuple): Throttle/Brake physical limits (min, max).
         """
         self.delta = delta # 1/20Hz = 0.05
         self.b0 = b0
-        self.m_lim = m_lim
         self.u_prev = 0.0
         
         # --- 1. TUNING THE CONTROLLER ---
@@ -211,7 +222,7 @@ class ADRCController(LongitudinalController):
         # 3. / b0: We scale the whole thing by how powerful our motor is.
         u = (self.Kp * (r - est_speed) - est_disturbance) / self.b0
         
-        u_lim = np.clip(u, self.m_lim[0], self.m_lim[1])
+        u_lim = np.clip(u, -SHUTTLE_U_LIMIT, SHUTTLE_U_LIMIT)
         self.u_prev = u_lim
         return u_lim
 
@@ -228,7 +239,7 @@ class ConstantController(LongitudinalController):
         pass
     
 #===============================================#
-#============== ACTUATOR BRIDGE ================#
+#               ACTUATOR BRIDGE                 #
 #===============================================#
 class SimpleVehicleBridge(VehicleBridge):
     """Specific mapping for the NIFT CAN hardware."""
@@ -282,16 +293,28 @@ class NiftVehicleBridge(VehicleBridge):
                 self.state = VehicleState.STANDBY
 
         elif self.state == VehicleState.BRAKING_TO_REVERSE:
-            if is_stopped:
-                self.state = VehicleState.REVERSE
-            elif target_speed >= 0: # User changed mind back to forward/stop
+            # 1. PRIORITY: Did the planner change its mind back to forward?
+            if target_speed > self.zero_speed_tolerance: 
                 self.state = VehicleState.FORWARD
+            
+            # 2. If intent hasn't changed, check if we have successfully stopped
+            elif is_stopped:
+                if abs(target_speed) <= self.zero_speed_tolerance:
+                    self.state = VehicleState.STANDBY # Planner decided to just park it
+                else:
+                    self.state = VehicleState.REVERSE # Safe to shift into reverse
 
         elif self.state == VehicleState.BRAKING_TO_FORWARD:
-            if is_stopped:
-                self.state = VehicleState.FORWARD
-            elif target_speed <= 0: # User changed mind back to reverse/stop
+            # 1. PRIORITY: Did the planner change its mind back to reverse?
+            if target_speed < -self.zero_speed_tolerance: 
                 self.state = VehicleState.REVERSE
+            
+            # 2. If intent hasn't changed, check if we have successfully stopped
+            elif is_stopped:
+                if abs(target_speed) <= self.zero_speed_tolerance:
+                    self.state = VehicleState.STANDBY # Planner decided to just park it
+                else:
+                    self.state = VehicleState.FORWARD # Safe to shift into forward
 
         # ==========================================
         # 2. MAP 'u' TO HARDWARE BASED ON STATE
@@ -299,33 +322,29 @@ class NiftVehicleBridge(VehicleBridge):
         throttle = 0
         brake = 0
         gear = Gear.NEUTRAL
+        actuation_mag = int(np.clip(abs(u), 0, SHUTTLE_U_LIMIT))
 
         if self.state in [VehicleState.FORWARD, VehicleState.BRAKING_TO_REVERSE]:
-            # Moving forward: u > 0 is push forward, u < 0 is brake
             gear = Gear.FORWARD
             if u > 0 and self.state == VehicleState.FORWARD:
-                throttle = int(np.clip(u, 0, 255))
+                throttle = actuation_mag
             else:
-                brake = int(np.clip(abs(u), 0, 255))
-                # Safety: If we are actively trying to shift to reverse, ensure minimum braking
+                brake = actuation_mag
                 if self.state == VehicleState.BRAKING_TO_REVERSE:
                     brake = max(brake, 50) 
 
         elif self.state in [VehicleState.REVERSE, VehicleState.BRAKING_TO_FORWARD]:
-            # Moving backward: u < 0 is push backward, u > 0 is brake
             gear = Gear.REVERSE
             if u < 0 and self.state == VehicleState.REVERSE:
-                throttle = int(np.clip(abs(u), 0, 255))
+                throttle = actuation_mag
             else:
-                brake = int(np.clip(u, 0, 255))
+                brake = actuation_mag
                 if self.state == VehicleState.BRAKING_TO_FORWARD:
                     brake = max(brake, 50)
 
         elif self.state == VehicleState.STANDBY:
             gear = Gear.NEUTRAL
-            brake = int(np.clip(abs(u), 0, 255))
-            # Safety: Ensure vehicle doesn't roll away in neutral
-            brake = max(brake, 50) 
+            brake = max(actuation_mag, 50) 
 
         return gear, brake, throttle
     

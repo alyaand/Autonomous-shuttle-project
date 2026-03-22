@@ -27,6 +27,7 @@ Launch:
 ros2 launch nift_control control_test.launch.py
 ```
 
+
 ## Node topic output
 **can_node**: `ros2 topic echo /to_can_bus`
 ```

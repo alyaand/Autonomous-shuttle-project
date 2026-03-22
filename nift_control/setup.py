@@ -28,7 +28,7 @@ setup(
     entry_points={
         'console_scripts': [
             'can_node = nift_control.can_node:main',
-            'control_node = nift_control.control_node:main',
+            'control_node = nift_control.control_node_ADRC_only:main',      # Tuning the param first
             'control_gui = nift_control.control_gui:main',
             'pid_grapher = nift_control._pid_grapher:main'
         ],
