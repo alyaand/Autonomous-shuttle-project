@@ -46,10 +46,25 @@ TARGET_ENV="$REPO_ROOT/nift_gnss_beacon/.env"
 EXAMPLE_ENV="$REPO_ROOT/nift_gnss_beacon/.env_example"
 
 if [ ! -f "$TARGET_ENV" ]; then
-  echo "  .env not found. Creating a fresh .env from .env_example for you..."
+  echo "  .env not found. Creating a fresh .env from template..."
   cp "$EXAMPLE_ENV" "$TARGET_ENV"
-  ${EDITOR:-nano} "$TARGET_ENV"
-  echo "  Environment file updated!"
+
+  # Prompt for the sensitive key
+  echo "  --------------------------------------------------------"
+  echo "  ACTION REQUIRED: The NiFT stack requires the Octane Key."
+  echo -n "  Please paste the Skyline password (input will be hidden): "
+  read -s OCTANE_KEY
+  echo "" # Move to a new line after the hidden input
+
+  if [ -z "$OCTANE_KEY" ]; then
+    echo "  ⚠️  No key entered. You will need to manually edit $TARGET_ENV later."
+  else
+    # Use sed to swap the empty line with the key
+    # We use '|' as a delimiter in case the password contains '/'
+    sed -i "s|^MCITY_OCTANE_KEY=.*|MCITY_OCTANE_KEY=$OCTANE_KEY|" "$TARGET_ENV"
+    echo "  ✅ Key successfully injected into .env!"
+  fi
+  echo "  --------------------------------------------------------"
 else
   echo "  .env already exists. Skipping creation to preserve your current settings."
 fi
