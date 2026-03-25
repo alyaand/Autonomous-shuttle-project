@@ -2,126 +2,168 @@
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from rclpy.parameter import Parameter
-from rcl_interfaces.msg import SetParametersResult
 
-from can_msgs.msg import Frame   # from the can_msgs package
-from geometry_msgs.msg import TwistStamped
-from nift_control.can_node import Gear, set_command, set_estop
-from nift_control.implementations import *
+from tf2_ros import TransformException
+from tf2_ros.buffer import Buffer
+from tf2_ros.transform_listener import TransformListener
+import math
 import numpy as np
 
+from can_msgs.msg import Frame
+from geometry_msgs.msg import TwistStamped, Vector3
+from nift_interfaces.msg import LocalTrajectory
+from nift_control.can_node import Gear, set_command, set_estop
+from nift_control.implementations import *
+
 # Constants
-CONTROL_FREQUENCY = 20      # [Hz]
-WATCHDOG_TIMEOUT = 0.5
+CONTROL_FREQUENCY = 20              # [Hz]
+WATCHDOG_TIMEOUT = 0.5              # [s]
+NAV_CTE_TOLERANCE = 1.5             # [m]
+SHUTTLE_MAX_STEERING_ANGLE = 0.2618 # [rad]
+SHUTTLE_MAX_SPEED = 4.91744         # [m/s]     TODO: this might be wrong
 
 class ControlNode(Node):
     def __init__(self):
         super().__init__('ControlNode')
-
-        # --- Parameters ---
-        # Allow switching via: ros2 param set /ControlNode controller_type "pid"
-        self.declare_parameter('controller_type', 'adrc')
         
         # --- Controller Setup ---
-        """
-        Parameters to tune:
-            pid: kp, ki, kd
-            adrc: b0 (increase for response to error)
-                  w_cl (increase to chase target speed faster)
-                  k_eso (keep between 5 & 10)
-        """
-        self.controllers = {
-            "pid": PIDController(kp=2000.0, ki=0.0, kd=200),
-            "adrc": ADRCController(
-                order=1, 
-                delta=1.0/CONTROL_FREQUENCY, 
-                b0=0.5,   # Tuning: System gain
-                w_cl=2.0, # Tuning: Controller bandwidth
-                k_eso=5.0 # Tuning: Observer bandwidth ratio
-            ),
-            "constant": ConstantController()
-        }
-        self.active_controller = self.get_active_controller()
-        self.add_on_set_parameters_callback(self.parameter_callback)
+        self.long_controller = ADRCController(delta=1.0/CONTROL_FREQUENCY, b0=0.5, w_cl=2.0, k_eso=5.0)
+        self.lat_controller = PurePursuitController()   # Default param in implementations.py
         self.bridge = NiftVehicleBridge()
+
+        # --- TF2 SETUP ---
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
 
         # --- Timestamps ---
         self.last_loop_time = self.get_clock().now()
         self.last_control_time = self.get_clock().now()
         
         # --- Subs/Pubs ---
-        self.subscription_pos = self.create_subscription(TwistStamped, '/control', self.control_callback, 10)
-        self.pub = self.create_publisher(Frame, 'to_can_bus', 10)
+        self.subscription_pos = self.create_subscription(LocalTrajectory, '/control', self.control_callback, 10)
         self.sub_vel = self.create_subscription(TwistStamped, '/gnss/vel', self.gps_vel_callback, qos_profile_sensor_data)
+        self.sub_tune = self.create_subscription(Vector3, '/tune_adrc', self.tune_callback, 10)
+        self.pub = self.create_publisher(Frame, 'to_can_bus', 10)
 
-        # --- State ---
+        # --- State Variables ---
         self.state = "idle"
         self.current_speed = 0.0
         self.desired_speed = 0.0
         self.desired_steer = 0.0
+        self.local_path = []
+        
+        # Pose
+        self.curr_x = 0.0
+        self.curr_y = 0.0
+        self.curr_yaw = 0.0
 
-        # Control loop (20Hz, faster rate compared to planner)
+        # Control loop (20Hz)
         self.timer = self.create_timer(1.0/CONTROL_FREQUENCY, self.control_loop)
+        self.get_logger().info("Control Node has started. Waiting for trajectories...")
 
-    #==================== CONTROLLER SETUP WITH PARAMETER ========================#
-    def get_active_controller(self):
-        """Helper to fetch controller object based on parameter."""
-        ctrl_name = self.get_parameter('controller_type').get_parameter_value().string_value
-        return self.controllers.get(ctrl_name, self.controllers["pid"])
-    
-    def parameter_callback(self, params):
-        """Allows switching controllers via 'ros2 param set' while running."""
-        for param in params:
-            if param.name == "controller_type" and param.type_ == Parameter.Type.STRING:
-                new_ctrl = param.value
-                if new_ctrl in self.controllers:
-                    self.get_logger().info(f"Switching to {new_ctrl} controller.")
-                    self.active_controller = self.controllers[new_ctrl]
-                    self.active_controller.reset()
-                else:
-                    self.get_logger().error(f"Controller '{new_ctrl}' not found!")
-                    return SetParametersResult(successful=False)
-        return SetParametersResult(successful=True)
-    
-    #==================== CALLBACK FUNCTIONS ========================#
+    # ===========================================#
+    #             CALLBACK FUNCTIONS             #
+    # ===========================================#
     def gps_vel_callback(self, msg: TwistStamped):
-        self.current_speed = msg.twist.linear.x
+        speed = msg.twist.linear.x
+        if self.bridge.state == VehicleState.REVERSE:
+            self.current_speed = -abs(speed)
+        else:
+            self.current_speed = abs(speed)
 
-    def control_callback(self, msg_in: TwistStamped):
+    def control_callback(self, msg_in: LocalTrajectory):
         self.last_control_time = self.get_clock().now()
-
         self.state = msg_in.header.frame_id
-        self.desired_speed = msg_in.twist.linear.x
-        self.desired_steer = msg_in.twist.angular.z
-
+        
+        # TODO: planner didn't estop logic, so simply for testing mode ?
         if self.state == 'estop':
             self.trigger_estop()
+            return
+            
+        # Parse custom message into a clean Python list [x, y, yaw, target_speed]
+        self.local_path = [
+            [pt.x, pt.y, pt.yaw, pt.target_speed] for pt in msg_in.points
+        ]
 
-    #==================== MAIN CONTROL LOGIC ========================#
+    def tune_callback(self, msg: Vector3):
+        self.get_logger().info(f"Live Tuning Received -> b0: {msg.x:.2f}, w_cl: {msg.y:.2f}, k_eso: {msg.z:.2f}")
+        old_u_prev = self.long_controller.u_prev
+        old_xhat = self.long_controller.xhat
+        
+        self.long_controller = ADRCController(
+            delta=1.0/CONTROL_FREQUENCY, b0=msg.x, w_cl=msg.y, k_eso=msg.z, m_lim=(-255, 255)
+        )
+        self.long_controller.u_prev = old_u_prev
+        self.long_controller.xhat = old_xhat
+
+    # ===========================================#
+    #               HELPER FUNCTIONS             #
+    # ===========================================#
+    def _get_robot_pose(self):
+        try:
+            now = rclpy.time.Time()
+            trans = self.tf_buffer.lookup_transform('map', 'base_link', now)
+            
+            self.curr_x = trans.transform.translation.x
+            self.curr_y = trans.transform.translation.y
+            
+            q = trans.transform.rotation
+            siny_cosp = 2 * (q.w * q.z + q.x * q.y)
+            cosy_cosp = 1 - 2 * (q.y * q.y + q.z * q.z)
+            self.curr_yaw = math.atan2(siny_cosp, cosy_cosp)
+            return True
+        except TransformException:
+            # Silently fail, wait for TF tree to spin up
+            return False
+
+    # ===========================================#
+    #             MAIN CONTROL LOGIC             #
+    # ===========================================#
     def control_loop(self):
-        # Time
         now = self.get_clock().now()
         dt = (now - self.last_loop_time).nanoseconds / 1e9
         self.last_loop_time = now
 
-        # Check Watchdog: If last msg was too long ago, force zero speed
+        # 1. Watchdog Check
         dt_watchdog = (now - self.last_control_time).nanoseconds / 1e9
         if dt_watchdog > WATCHDOG_TIMEOUT:
-            # If we were previously active, send one final stop command
             if self.state != "inactive":
-                self.get_logger().warn("Watchdog Timeout: Silencing ControlNode to allow Manual Mode or Safety.")
+                self.get_logger().warn("Watchdog Timeout: Silencing ControlNode.")
                 self.trigger_stop_and_silence()
                 self.state = "inactive"
             return
 
-        # Compute Control Command
-        u = self.active_controller.compute(self.current_speed, self.desired_speed, dt)
+        # 2. Get Current Pose
+        if not self._get_robot_pose():
+            return
 
-        # Setting throttle, brake, and gear
-        gear, brake, throttle = self.bridge.map_signals(u, self.desired_speed)
-        
-        # Publish frame
+        # 3. Path & Steering Math
+        if self.state == 'stop' or len(self.local_path) == 0:
+            self.desired_steer = 0.0
+            self.desired_speed = 0.0
+        else:
+            # Call the Lateral Controller
+            self.desired_steer, cte = self.lat_controller.compute(
+                self.curr_x, self.curr_y, self.curr_yaw, self.current_speed, self.local_path
+            )
+
+            # Get Planner's requested speed from the closest upcoming waypoint
+            base_target_speed = self.local_path[0][3]
+
+            # Apply Physics & Safety Limits
+            # TODO: need to organize both logics acting on speed in planner and control, remove redundant
+            speed_factor = np.clip(1.0 - (cte / NAV_CTE_TOLERANCE), 0.5, 1.0)
+            steer_limit_factor = 1.0 - (abs(self.desired_steer) / SHUTTLE_MAX_STEERING_ANGLE) * 0.4
+            
+            self.desired_speed = np.clip(
+                base_target_speed * speed_factor * steer_limit_factor, 0.0, SHUTTLE_MAX_SPEED
+            )
+
+        # 4. Longitudinal Control (ADRC)
+        u = self.long_controller.compute(self.current_speed, self.desired_speed, dt)
+
+        # 5. Hardware Mapping
+        gear, brake, throttle = self.bridge.map_signals(u, self.desired_speed, self.current_speed)
         self.publish_can_frame(gear, brake, throttle)
 
     #==================== PUBLISH CAN FRAME ========================#
@@ -133,10 +175,11 @@ class ControlNode(Node):
     def trigger_estop(self):
         cmd = set_estop(time=self.get_clock().now().to_msg())
         self.pub.publish(cmd)
-        self.active_controller.reset()
+        self.long_controller.reset()
+        self.lat_controller.reset()
+        self.bridge.reset()
     
     def trigger_stop_and_silence(self):
-        """Sends a single Neutral/Brake command before going silent."""
         cmd = set_command(Gear.NEUTRAL, 255, 0, self.desired_steer, "watchdog_silence",
                           time=self.get_clock().now().to_msg())
         self.pub.publish(cmd)

@@ -11,22 +11,40 @@ A high-fidelity ROS 2 simulation for the NiFT autonomous shuttle. This folder co
 
 ## Usage
 
-**Simulation**<br>
-- Start the simulation with the localization stack (Both RViz and Gazebo should be launched as well):
-  ```bash
-  ros2 launch shuttle_gazebo launch_sim_with_lc.launch.py
-  ```
+### Simulation
+The simulation can be launched on both RViz and Gazebo. Gazebo handles the simulation environment, physics, spawning the robot, loading controllers, and publishing the robot's state. RViz handles purely the visualization aspects.
+
+**Start the simulation (Turn off Gazebo GUI, empty world by default):**
+```bash
+ros2 launch shuttle_gazebo launch_all.launch.py
+```
+
 <p align="center">
-  <img src="__doc/demo_rviz.png" alt="ROS2 RViz" width="35%">
-  <img src="__doc/demo_gazebo.png" alt="ROS2 Gazebo" width="35%">
+  <img src="__doc/RViz_simulation.png" alt="ROS2 RViz" width="65%">
 </p>
 
-- Run the Pure Pursuit follower:
-  ```bash
-  ros2 launch shuttle_navigation navigation.launch.py
-  ```
+- To run the Pure Pursuit follower, click the "Start Navigation" button in the bottom-left panel. 
+- To see what the lidar detects (point cloud, polygon shape of the obstacle, and lidar range), click the checkboxes in the left "Display" panel.
 
-**Testing Purpose**<br>
+**To run a different world file:**
+```bash
+ros2 launch shuttle_gazebo launch_all.launch.py world:=obstacle_test.world
+```
+
+**To turn on Gazebo GUI:**
+```bash
+ros2 launch shuttle_gazebo launch_all.launch.py gui:=true
+
+# Combine the arguments to see the new world file
+ros2 launch shuttle_gazebo launch_all.launch.py gui:=true world:=obstacle_test.world
+```
+<p align="center">
+  <img src="__doc/Gazebo_simulation.png" alt="ROS2 RViz" width="45%">
+  <img src="__doc/RViz_objectDetection.png" alt="ROS2 RViz" width="45%">
+</p>
+
+
+### Testing Purpose
 Ignore the commands here, just for testing:
 ```bash
 ros2 launch shuttle_description robot_view.launch.py
@@ -34,11 +52,6 @@ ros2 launch shuttle_description robot_view.launch.py
 ```bash
 ros2 run teleop_twist_keyboard teleop_twist_keyboard --ros-args --remap cmd_vel:=/ackermann_like_controller/cmd_vel
 ```
-
-## Result
-<p align="center">
-  <img src="/nift_simulation/__doc/simulation_preview.gif" alt="ROS2 Simulation Demo" width="70%">
-</p>
 
 ## References
 The code base is inspired from this repo: [hunter_robot](https://github.com/LCAS/hunter_robot)

@@ -13,3 +13,7 @@ The simulation is designed to test autonomy and navigation algorithms in a contr
     - `gazebo_params.yaml`: Configuration for the Gazebo ROS factory and physics plugins.
 - `src/`:
     - `waypoint_visualizer.py`: A helper node to render target waypoints as visual markers (e.g., spheres or arrows) within the Gazebo environment.
+
+## Reference
+
+World files: [link](https://github.com/leonhartyao/gazebo_models_worlds_collection/tree/master)

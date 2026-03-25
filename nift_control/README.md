@@ -27,6 +27,7 @@ Launch:
 ros2 launch nift_control control_test.launch.py
 ```
 
+
 ## Node topic output
 **can_node**: `ros2 topic echo /to_can_bus`
 ```
@@ -58,3 +59,4 @@ data:
 Source:
 - [Carla ackermann control node](https://github.com/carla-simulator/ros-bridge/blob/master/carla_ackermann_control/src/carla_ackermann_control/carla_ackermann_control_node.py)
 - [Self driving vehicle control](https://github.com/ahmedmoawad124/Self-Driving-Vehicle-Control/tree/master)
+- [ADRC Python Implementation](https://github.com/onguntoglu/pyadrc)
