@@ -10,7 +10,7 @@ from geometry_msgs.msg import TwistStamped
 from ._navigation_utils import NavAlgos
 
 # Constants (straight from simulation)
-NAV_GOAL_TOLERANCE = 1.0        # [m]
+NAV_GOAL_TOLERANCE = 1.5        # [m]
 NAV_PURE_PURSUIT_LD_MIN = 4.0   # [m]
 NAV_PURE_PURSUIT_LD_MAX = 8.0   # [m]
 NAV_BASE_SPEED = 3.5            # [m/s]
