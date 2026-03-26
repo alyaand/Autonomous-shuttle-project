@@ -234,8 +234,8 @@ class WaypointNode(Node):
         map_point_abs = self.projector.forward(
             lanelet2.core.GPSPoint(msg.latitude, msg.longitude, msg.altitude)
         )
-        local_x, local_y = self._to_local_xy(map_point_abs.x, map_point_abs.y)
-        self.latest_map_point_local = lanelet2.core.BasicPoint2d(local_x, local_y)
+        display_x, display_y = self._to_display_xy(map_point_abs.x, map_point_abs.y)
+        self.latest_map_point_local = lanelet2.core.BasicPoint2d(display_x, display_y)
 
         query_pt = lanelet2.core.BasicPoint2d(map_point_abs.x, map_point_abs.y)
         self.latest_start_point_abs = query_pt
