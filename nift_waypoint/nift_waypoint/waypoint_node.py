@@ -1284,10 +1284,16 @@ class WaypointNode(Node):
             marker_array.markers.append(self._make_phase_line_marker(
                 'entry_leg', 3, entry_pts_abs,
                 ColorRGBA(r=1.0, g=0.55, b=0.0, a=1.0), line_width=0.35))
+            marker_array.markers.append(self._make_phase_node_marker(
+                'entry_leg_nodes', 5, entry_pts_abs,
+                ColorRGBA(r=1.0, g=0.55, b=0.0, a=1.0)))
         if exit_pts_abs:
             marker_array.markers.append(self._make_phase_line_marker(
                 'exit_leg', 4, exit_pts_abs,
                 ColorRGBA(r=0.75, g=0.0, b=1.0, a=1.0), line_width=0.35))
+            marker_array.markers.append(self._make_phase_node_marker(
+                'exit_leg_nodes', 6, exit_pts_abs,
+                ColorRGBA(r=0.75, g=0.0, b=1.0, a=1.0)))
 
         self.route_marker_pub.publish(marker_array)
 
