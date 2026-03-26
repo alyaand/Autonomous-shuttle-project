@@ -12,7 +12,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from .navigation_utils import NavAlgos
 
 # Constants
-NAV_GOAL_TOLERANCE = 3.5        # [m]
+NAV_GOAL_TOLERANCE = 0.5        # [m]
 NAV_PURE_PURSUIT_LD_MIN = 4.0   # [m]
 NAV_PURE_PURSUIT_LD_MAX = 8.0   # [m]
 NAV_BASE_SPEED = 3.5            # [m/s]

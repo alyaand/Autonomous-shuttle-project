@@ -3,6 +3,8 @@ import heapq
 import math
 
 import rclpy
+import rclpy.duration
+import rclpy.time
 from rclpy.node import Node
 from rclpy.qos import (
     DurabilityPolicy,
@@ -11,6 +13,7 @@ from rclpy.qos import (
     ReliabilityPolicy,
     qos_profile_sensor_data,
 )
+from tf2_ros import Buffer, TransformListener
 
 import lanelet2
 from lanelet2.projection import UtmProjector
@@ -22,7 +25,7 @@ from sensor_msgs.msg import NavSatFix
 from geometry_msgs.msg import PoseStamped, Point, PoseWithCovarianceStamped
 from nav_msgs.msg import Odometry, Path
 from visualization_msgs.msg import Marker, MarkerArray
-from std_msgs.msg import ColorRGBA
+from std_msgs.msg import ColorRGBA, Bool
 
 class WaypointNode(Node):
     def __init__(self):
@@ -110,6 +113,12 @@ class WaypointNode(Node):
         self._lanelet_length_cache = {}
         self._lanelet_center_cache = {}
         self.vehicle_heading_rad = 0.0
+        self.force_offroad = False
+
+        # TF lookup: used to get vehicle position in the map frame,
+        # correctly accounting for the map→odom offset managed by initialpose_teleport.py
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
 
         latched_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
@@ -192,6 +201,16 @@ class WaypointNode(Node):
             10
         )
 
+        # Subscribe to /force_offroad (std_msgs/Bool) to manually override routing mode.
+        # Publish True to force direct bezier path; False to return to threshold-based auto mode.
+        # Example: ros2 topic pub --once /force_offroad std_msgs/msg/Bool '{data: true}'
+        self.sub_force_offroad = self.create_subscription(
+            Bool,
+            '/force_offroad',
+            self._force_offroad_callback,
+            10,
+        )
+
         self.get_logger().info(
             f'Subscribing to GNSS on {self.fix_topic} and odom on {self.odom_topic}; '
             f'publishing map-centered markers; use /initialpose to override the auto start; '
@@ -250,8 +269,28 @@ class WaypointNode(Node):
         if self.manual_start_selected:
             return
 
-        start_x = msg.pose.pose.position.x
-        start_y = msg.pose.pose.position.y
+        # Prefer TF-based position (map frame) over raw odom (odom frame).
+        # This is essential after "2D Pose Estimate": initialpose_teleport.py rebases
+        # map→odom so the model appears at the clicked position, but the raw odom
+        # coordinate is still in the old odom frame. The TF lookup gives the correct
+        # map-frame position of the vehicle after any map→odom rebase.
+        try:
+            tf_stamped = self.tf_buffer.lookup_transform(
+                'map',
+                'base_link',
+                rclpy.time.Time(),
+                timeout=rclpy.duration.Duration(seconds=0.05),
+            )
+            start_x = tf_stamped.transform.translation.x
+            start_y = tf_stamped.transform.translation.y
+            self.vehicle_heading_rad = self._heading_from_quaternion(
+                tf_stamped.transform.rotation
+            )
+        except Exception:
+            # TF not ready yet (e.g. controller not loaded): fall back to raw odom.
+            # This is only correct when map→odom is identity (startup / real vehicle).
+            start_x = msg.pose.pose.position.x
+            start_y = msg.pose.pose.position.y
 
         self.latest_map_point_local = lanelet2.core.BasicPoint2d(start_x, start_y)
 
@@ -329,6 +368,13 @@ class WaypointNode(Node):
             self.get_logger().info('Re-processing queued goal_pose after /initialpose')
             self._handle_goal(self.latest_goal)
 
+    def _force_offroad_callback(self, msg: Bool):
+        self.force_offroad = msg.data
+        self.get_logger().info(
+            f'Force-offroad mode {"ENABLED" if msg.data else "DISABLED"}: '
+            f'{"direct bezier path regardless of lanelets" if msg.data else "back to threshold-based auto mode"}'
+        )
+
     def goal_callback(self, msg: PoseStamped):
         self.latest_goal = msg
         self._handle_goal(msg)
@@ -375,7 +421,7 @@ class WaypointNode(Node):
             self.get_logger().warn('Cannot plan route yet: no valid GNSS/start lanelet')
             return
 
-        if goal_dist > self.offroad_distance_threshold_m:
+        if self.force_offroad or goal_dist > self.offroad_distance_threshold_m:
             self.get_logger().info(
                 f'Goal is {goal_dist:.1f} m from nearest lanelet '
                 f'(threshold {self.offroad_distance_threshold_m:.1f} m); '
