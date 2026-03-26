@@ -61,7 +61,20 @@ def generate_launch_description():
         parameters=[
             {'use_sim_time': True},
             {'map_file': waypoint_map_file},
-            {'fix_topic': '/gps/data_1'},
+            {'fix_topic': 'gnss_sim/fix'},
+            {'map_origin_lat': 42.3005},
+            {'map_origin_lon': -83.6987},
+        ]
+    )
+
+    gps_simulator_node = Node(
+        package='nift_gnss_beacon',
+        executable='gps_simulator',
+        name='gps_simulator_node',
+        output='screen',
+        parameters=[
+            {'use_sim_time': True},
+            {'map_file': waypoint_map_file},
             {'map_origin_lat': 42.3005},
             {'map_origin_lon': -83.6987},
         ]
@@ -74,5 +87,6 @@ def generate_launch_description():
     ld.add_action(launch_localization)
     ld.add_action(lidar_node)
     ld.add_action(waypoint_node)
+    ld.add_action(gps_simulator_node)
 
     return ld
