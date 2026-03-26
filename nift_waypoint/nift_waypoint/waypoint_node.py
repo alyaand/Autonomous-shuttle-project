@@ -387,6 +387,8 @@ class WaypointNode(Node):
             )
             return
 
+        self.clear_route_markers()
+
         goal_x_abs, goal_y_abs = self._display_to_lanelet_xy(
             msg.pose.position.x,
             msg.pose.position.y

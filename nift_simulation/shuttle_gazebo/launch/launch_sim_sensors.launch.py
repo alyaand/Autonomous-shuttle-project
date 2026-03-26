@@ -61,7 +61,7 @@ def generate_launch_description():
         parameters=[
             {'use_sim_time': True},
             {'map_file': waypoint_map_file},
-            {'fix_topic': 'gnss_sim/fix'},
+            {'fix_topic': '/gnss_sim/fix'},
             {'map_origin_lat': 42.3005},
             {'map_origin_lon': -83.6987},
         ]
