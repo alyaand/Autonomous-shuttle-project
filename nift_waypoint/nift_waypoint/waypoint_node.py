@@ -44,6 +44,8 @@ class WaypointNode(Node):
         self.declare_parameter('max_candidate_routes', 40)
         self.declare_parameter('max_search_expansions', 3000)
         self.declare_parameter('allow_lane_changes_in_search', False)
+        self.declare_parameter('offroad_distance_threshold_m', 15.0)
+        self.declare_parameter('bridge_bezier_pts', 8)
 
         self.map_file = self.get_parameter('map_file').value
         self.map_origin_lat = self.get_parameter('map_origin_lat').value
@@ -71,6 +73,10 @@ class WaypointNode(Node):
         self.allow_lane_changes_in_search = bool(
             self.get_parameter('allow_lane_changes_in_search').value
         )
+        self.offroad_distance_threshold_m = float(
+            self.get_parameter('offroad_distance_threshold_m').value
+        )
+        self.bridge_bezier_pts = max(4, int(self.get_parameter('bridge_bezier_pts').value))
 
         if not self.map_file:
             self.get_logger().error('map_file parameter is empty')
@@ -103,6 +109,7 @@ class WaypointNode(Node):
         )
         self._lanelet_length_cache = {}
         self._lanelet_center_cache = {}
+        self.vehicle_heading_rad = 0.0
 
         latched_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
@@ -239,6 +246,7 @@ class WaypointNode(Node):
             )
 
     def odom_callback(self, msg: Odometry):
+        self.vehicle_heading_rad = self._heading_from_quaternion(msg.pose.pose.orientation)
         if self.manual_start_selected:
             return
 
@@ -284,7 +292,12 @@ class WaypointNode(Node):
         start_x = msg.pose.pose.position.x
         start_y = msg.pose.pose.position.y
 
-        self.manual_start_selected = True
+        # NOTE: manual_start_selected is intentionally NOT set here.
+        # In simulation, initialpose_teleport.py handles teleporting the Gazebo model and
+        # rebasing map→odom. After the teleport, odom naturally reflects the new position,
+        # so we let odom_callback continue updating the start point.
+        # Setting manual_start_selected=True here would freeze the green dot at the clicked
+        # position and prevent odom from tracking the vehicle after teleport.
         self.latest_map_point_local = lanelet2.core.BasicPoint2d(start_x, start_y)
 
         start_x_abs, start_y_abs = self._display_to_lanelet_xy(start_x, start_y)
@@ -362,12 +375,47 @@ class WaypointNode(Node):
             self.get_logger().warn('Cannot plan route yet: no valid GNSS/start lanelet')
             return
 
+        if goal_dist > self.offroad_distance_threshold_m:
+            self.get_logger().info(
+                f'Goal is {goal_dist:.1f} m from nearest lanelet '
+                f'(threshold {self.offroad_distance_threshold_m:.1f} m); '
+                'planning direct offroad path'
+            )
+            if self.latest_start_point_abs is not None:
+                path_msg, pts_abs = self._build_offroad_path_msg(
+                    self.latest_start_point_abs,
+                    self.vehicle_heading_rad,
+                    goal_pt,
+                )
+                if len(path_msg.poses) >= 2:
+                    self.path_pub.publish(path_msg)
+                    self.publish_route_markers_3phase(pts_abs, [], [])
+                    return
+            self.publish_empty_path()
+            self.clear_route_markers()
+            return
+
         self.plan_and_publish(self.latest_start_lanelet, goal_lanelet)
 
     def plan_and_publish(self, start_lanelet, goal_lanelet):
         lanelets, route_search_summary = self.find_feasible_lanelet_path(start_lanelet, goal_lanelet)
 
         if not lanelets:
+            # Offroad fallback: direct bezier from vehicle position to goal
+            if self.latest_start_point_abs is not None and self.latest_goal_point_abs is not None:
+                path_msg, pts_abs = self._build_offroad_path_msg(
+                    self.latest_start_point_abs,
+                    self.vehicle_heading_rad,
+                    self.latest_goal_point_abs,
+                )
+                if len(path_msg.poses) >= 2:
+                    self.path_pub.publish(path_msg)
+                    self.publish_route_markers_3phase(pts_abs, [], [])
+                    self.get_logger().warn(
+                        f'No lanelet route found; published direct offroad path '
+                        f'({len(pts_abs)} pts). {route_search_summary}'
+                    )
+                    return
             self.publish_empty_path()
             self.clear_route_markers()
             self.get_logger().warn(
@@ -376,23 +424,46 @@ class WaypointNode(Node):
             )
             return
 
-        path_msg = self.build_path_from_lanelets(
+        # Phase 2: lanelet centerline points in abs frame
+        lanelet_pts_abs = self.build_path_points_abs(
             lanelets,
             start_point_abs=self.latest_start_point_abs,
             goal_point_abs=self.latest_goal_point_abs,
         )
-        if len(path_msg.poses) < 2:
+
+        # Phase 1: entry leg — bezier from vehicle position to first lanelet point
+        entry_pts_abs = self._build_entry_leg_abs(
+            self.latest_start_point_abs,
+            self.vehicle_heading_rad,
+            lanelet_pts_abs,
+        )
+
+        # Phase 3: exit leg — bezier from last lanelet point to actual goal
+        exit_pts_abs = self._build_exit_leg_abs(
+            lanelet_pts_abs,
+            self.latest_goal_point_abs,
+        )
+
+        # Stitch all three phases and downsample
+        all_pts_abs = entry_pts_abs + lanelet_pts_abs + exit_pts_abs
+        sampled_pts = self._downsample_path_points(all_pts_abs)
+
+        if len(sampled_pts) < 2:
             self.publish_empty_path()
             self.clear_route_markers()
             self.get_logger().warn(
-                'Trimmed/downsampled route produced fewer than 2 poses; '
+                'Trimmed/downsampled 3-phase route produced fewer than 2 poses; '
                 f'not publishing a drivable path. {route_search_summary}'
             )
             return
+
+        path_msg = self._abs_pts_to_path_msg(sampled_pts)
         self.path_pub.publish(path_msg)
-        self.publish_route_markers(path_msg)
+        self.publish_route_markers_3phase(entry_pts_abs, lanelet_pts_abs, exit_pts_abs)
         self.get_logger().info(
-            f'Published planned_path with {len(path_msg.poses)} poses. {route_search_summary}'
+            f'Published 3-phase path: {len(entry_pts_abs)} entry + '
+            f'{len(lanelet_pts_abs)} lanelet + {len(exit_pts_abs)} exit '
+            f'= {len(sampled_pts)} sampled poses. {route_search_summary}'
         )
 
     def find_feasible_lanelet_path(self, start_lanelet, goal_lanelet):
@@ -1026,6 +1097,192 @@ class WaypointNode(Node):
 
     def _to_local_xy(self, lanelet_x, lanelet_y):
         return lanelet_x - self.map_origin_x, lanelet_y - self.map_origin_y
+
+    # ------------------------------------------------------------------ #
+    #  3-phase navigation helpers                                          #
+    # ------------------------------------------------------------------ #
+
+    def _heading_from_quaternion(self, q):
+        """Extract yaw (radians) from a ROS quaternion message."""
+        siny_cosp = 2.0 * (q.w * q.z + q.x * q.y)
+        cosy_cosp = 1.0 - 2.0 * (q.y * q.y + q.z * q.z)
+        return math.atan2(siny_cosp, cosy_cosp)
+
+    def _segment_heading(self, x1, y1, x2, y2):
+        """Heading angle (radians) of the vector from (x1,y1) to (x2,y2)."""
+        dx, dy = x2 - x1, y2 - y1
+        if math.hypot(dx, dy) < 1e-6:
+            return self.vehicle_heading_rad
+        return math.atan2(dy, dx)
+
+    def _cubic_bezier_abs(self, p0, h0, p3, h3, n_pts):
+        """Cubic Bezier from p0 (tangent heading h0) to p3 (tangent heading h3).
+        Returns n_pts+1 abs-coord (x, y) tuples including both endpoints.
+        Tangent length is scaled to 45 % of the chord distance.
+        """
+        dx = p3[0] - p0[0]
+        dy = p3[1] - p0[1]
+        dist = math.hypot(dx, dy)
+        if dist < 0.1:
+            return [p0, p3]
+        tangent_scale = dist * 0.45
+        c1 = (p0[0] + tangent_scale * math.cos(h0),
+              p0[1] + tangent_scale * math.sin(h0))
+        c2 = (p3[0] - tangent_scale * math.cos(h3),
+              p3[1] - tangent_scale * math.sin(h3))
+        pts = []
+        for i in range(n_pts + 1):
+            t = i / n_pts
+            mt = 1.0 - t
+            x = mt**3*p0[0] + 3*mt**2*t*c1[0] + 3*mt*t**2*c2[0] + t**3*p3[0]
+            y = mt**3*p0[1] + 3*mt**2*t*c1[1] + 3*mt*t**2*c2[1] + t**3*p3[1]
+            pts.append((x, y))
+        return pts
+
+    def _build_entry_leg_abs(self, vehicle_pos_abs, vehicle_heading_rad, lanelet_pts_abs):
+        """Phase 1: bezier bridge from vehicle position to the first lanelet path point.
+        Uses the vehicle's current heading as the departure tangent and the lanelet's
+        entry segment direction as the arrival tangent.
+        Returns abs-coord points *excluding* the last one (which equals lanelet_pts_abs[0])
+        to avoid duplication when the three phases are concatenated.
+        """
+        if not lanelet_pts_abs:
+            return []
+        p0 = (vehicle_pos_abs.x, vehicle_pos_abs.y)
+        p3 = lanelet_pts_abs[0]
+        dist = math.hypot(p3[0] - p0[0], p3[1] - p0[1])
+        if dist < 0.5:
+            return []
+        if len(lanelet_pts_abs) >= 2:
+            entry_heading = self._segment_heading(*lanelet_pts_abs[0], *lanelet_pts_abs[1])
+        else:
+            entry_heading = vehicle_heading_rad
+        pts = self._cubic_bezier_abs(p0, vehicle_heading_rad, p3, entry_heading,
+                                     self.bridge_bezier_pts)
+        return pts[:-1]
+
+    def _build_exit_leg_abs(self, lanelet_pts_abs, goal_abs):
+        """Phase 3: bezier bridge from the last lanelet path point to the actual goal.
+        Uses the lanelet's exit segment direction as the departure tangent and the
+        chord direction toward the goal as the arrival tangent.
+        Returns abs-coord points *excluding* the first one (which equals lanelet_pts_abs[-1])
+        to avoid duplication when the three phases are concatenated.
+        """
+        if not lanelet_pts_abs:
+            return []
+        p0 = lanelet_pts_abs[-1]
+        p3 = (goal_abs.x, goal_abs.y)
+        dist = math.hypot(p3[0] - p0[0], p3[1] - p0[1])
+        if dist < 0.5:
+            return []
+        if len(lanelet_pts_abs) >= 2:
+            exit_heading = self._segment_heading(*lanelet_pts_abs[-2], *lanelet_pts_abs[-1])
+        else:
+            exit_heading = math.atan2(p3[1] - p0[1], p3[0] - p0[0])
+        goal_heading = math.atan2(p3[1] - p0[1], p3[0] - p0[0])
+        pts = self._cubic_bezier_abs(p0, exit_heading, p3, goal_heading, self.bridge_bezier_pts)
+        return pts[1:]
+
+    def _build_offroad_path_msg(self, start_abs, heading_rad, goal_abs):
+        """Off-road fallback: direct bezier path ignoring lanelets entirely.
+        Used when the goal is beyond offroad_distance_threshold_m from any lanelet,
+        or when lanelet routing fails completely.
+        Returns (nav_msgs/Path, list of abs-coord points).
+        """
+        p0 = (start_abs.x, start_abs.y)
+        p3 = (goal_abs.x, goal_abs.y)
+        goal_heading = math.atan2(p3[1] - p0[1], p3[0] - p0[0])
+        pts_abs = self._cubic_bezier_abs(p0, heading_rad, p3, goal_heading,
+                                         self.bridge_bezier_pts)
+        return self._abs_pts_to_path_msg(pts_abs), pts_abs
+
+    def _abs_pts_to_path_msg(self, pts_abs):
+        """Convert a list of (x_abs, y_abs) points into a nav_msgs/Path in display frame."""
+        path_msg = Path()
+        path_msg.header.stamp = self.get_clock().now().to_msg()
+        path_msg.header.frame_id = 'map'
+        for x_abs, y_abs in pts_abs:
+            pose = PoseStamped()
+            pose.header = path_msg.header
+            pose.pose.position.x, pose.pose.position.y = self._to_display_xy(x_abs, y_abs)
+            pose.pose.position.z = 0.0
+            pose.pose.orientation.w = 1.0
+            path_msg.poses.append(pose)
+        return path_msg
+
+    def publish_route_markers_3phase(self, entry_pts_abs, lanelet_pts_abs, exit_pts_abs):
+        """Publish route markers for all three phases with distinct colours:
+        - Phase 1 entry leg  : orange  (ns='entry_leg')
+        - Phase 2 lanelet    : yellow  (ns='lanelet_route_path' / 'lanelet_route_nodes')
+        - Phase 3 exit leg   : purple  (ns='exit_leg')
+        All published on the existing /navigation_waypoints topic so existing RViz
+        configs continue to work without modification.
+        """
+        marker_array = MarkerArray()
+        delete_marker = Marker()
+        delete_marker.header.frame_id = 'map'
+        delete_marker.header.stamp = self.get_clock().now().to_msg()
+        delete_marker.ns = 'route'
+        delete_marker.id = 0
+        delete_marker.action = Marker.DELETEALL
+        marker_array.markers.append(delete_marker)
+
+        if lanelet_pts_abs:
+            marker_array.markers.append(self._make_phase_line_marker(
+                'lanelet_route_path', 1, lanelet_pts_abs,
+                ColorRGBA(r=1.0, g=1.0, b=0.0, a=1.0)))
+            marker_array.markers.append(self._make_phase_node_marker(
+                'lanelet_route_nodes', 2, lanelet_pts_abs,
+                ColorRGBA(r=0.0, g=0.5, b=1.0, a=1.0)))
+        if entry_pts_abs:
+            marker_array.markers.append(self._make_phase_line_marker(
+                'entry_leg', 3, entry_pts_abs,
+                ColorRGBA(r=1.0, g=0.55, b=0.0, a=1.0), line_width=0.35))
+        if exit_pts_abs:
+            marker_array.markers.append(self._make_phase_line_marker(
+                'exit_leg', 4, exit_pts_abs,
+                ColorRGBA(r=0.75, g=0.0, b=1.0, a=1.0), line_width=0.35))
+
+        self.route_marker_pub.publish(marker_array)
+
+    def _make_phase_line_marker(self, ns, marker_id, pts_abs, color, line_width=0.4):
+        m = Marker()
+        m.header.frame_id = 'map'
+        m.header.stamp = self.get_clock().now().to_msg()
+        m.ns = ns
+        m.id = marker_id
+        m.type = Marker.LINE_STRIP
+        m.action = Marker.ADD
+        m.pose.orientation.w = 1.0
+        m.scale.x = line_width
+        m.color = color
+        for x_abs, y_abs in pts_abs:
+            p = Point()
+            p.x, p.y = self._to_display_xy(x_abs, y_abs)
+            p.z = 0.25
+            m.points.append(p)
+        return m
+
+    def _make_phase_node_marker(self, ns, marker_id, pts_abs, color):
+        m = Marker()
+        m.header.frame_id = 'map'
+        m.header.stamp = self.get_clock().now().to_msg()
+        m.ns = ns
+        m.id = marker_id
+        m.type = Marker.SPHERE_LIST
+        m.action = Marker.ADD
+        m.pose.orientation.w = 1.0
+        m.scale.x = 0.6
+        m.scale.y = 0.6
+        m.scale.z = 0.6
+        m.color = color
+        for x_abs, y_abs in pts_abs:
+            p = Point()
+            p.x, p.y = self._to_display_xy(x_abs, y_abs)
+            p.z = 0.25
+            m.points.append(p)
+        return m
+
 
 def main(args=None):
     rclpy.init(args=args)
