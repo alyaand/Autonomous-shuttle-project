@@ -57,7 +57,7 @@ class GPSSimulator(Node):
 
         # Compute map origin in UTM
         ref_pt = self.projector.forward(
-            lanelet2.io.GPSPoint(self.map_origin_lat, self.map_origin_lon, 0.0)
+            lanelet2.core.GPSPoint(self.map_origin_lat, self.map_origin_lon, 0.0)
         )
         self.map_origin_x = ref_pt.x
         self.map_origin_y = ref_pt.y
