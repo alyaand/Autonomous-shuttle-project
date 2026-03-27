@@ -1173,7 +1173,7 @@ class WaypointNode(Node):
         dist = math.hypot(dx, dy)
         if dist < 0.1:
             return [p0, p3]
-        tangent_scale = dist * 0.45
+        tangent_scale = dist * 0.70
         c1 = (p0[0] + tangent_scale * math.cos(h0),
               p0[1] + tangent_scale * math.sin(h0))
         c2 = (p3[0] - tangent_scale * math.cos(h3),
