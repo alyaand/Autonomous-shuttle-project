@@ -2,7 +2,7 @@
 """
 gps_simulator.py
 
-Simulates GNSS output (gnss_sim/fix, gnss_sim/vel, gnss_sim/heading_deg) by deriving
+Simulates GNSS output (gnss/fix, gnss/vel, gnss/heading_deg) by deriving
 vehicle position from the TF tree (base_link in map frame) and converting to
 lat/lon using the same lanelet2 coordinate system as waypoint_node.
 
@@ -109,11 +109,11 @@ class GPSSimulator(Node):
 
         # --- Publishers ---
         self.pub_fix = self.create_publisher(
-            NavSatFix, '/gnss_sim/fix', qos_profile_sensor_data)
+            NavSatFix, '/gnss/fix', qos_profile_sensor_data)
         self.pub_vel = self.create_publisher(
-            TwistStamped, '/gnss_sim/vel', qos_profile_sensor_data)
+            TwistStamped, '/gnss/vel', qos_profile_sensor_data)
         self.pub_heading = self.create_publisher(
-            Float64, '/gnss_sim/heading_deg', qos_profile_sensor_data)
+            Float64, '/gnss/heading_deg', qos_profile_sensor_data)
 
         # --- Odom subscriber (speed only) ---
         self.sub_odom = self.create_subscription(
@@ -172,7 +172,7 @@ class GPSSimulator(Node):
 
         now = self.get_clock().now().to_msg()
 
-        # --- Publish gnss_sim/fix ---
+        # --- Publish gnss/fix ---
         fix = NavSatFix()
         fix.header.stamp = now
         fix.header.frame_id = 'gps'
