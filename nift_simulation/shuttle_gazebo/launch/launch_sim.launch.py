@@ -67,6 +67,17 @@ def generate_launch_description():
         parameters=[robot_description, {'use_sim_time': use_sim_time_config}]
     )
 
+    initialpose_teleport = Node(
+        package='shuttle_gazebo',
+        executable='initialpose_teleport.py',
+        name='initialpose_teleport',
+        output='screen',
+        parameters=[{
+            'use_sim_time': use_sim_time_config,
+            'odom_topic': '/ackermann_like_controller/odom',
+        }]
+    )
+
     spawn_entity = Node(
         package='gazebo_ros',
         executable='spawn_entity.py',
@@ -105,6 +116,7 @@ def generate_launch_description():
         condition=IfCondition(rviz_config)
     )
 
+
     return LaunchDescription([
         use_sim_time,
         use_gazebo_gui,
@@ -118,6 +130,7 @@ def generate_launch_description():
         ),
         gazebo,
         node_robot_state_publisher,
+        initialpose_teleport,
         spawn_entity,
         rviz,
         waypoint_visualizer,

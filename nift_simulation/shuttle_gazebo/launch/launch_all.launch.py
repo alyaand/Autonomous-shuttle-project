@@ -62,6 +62,12 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(navigation_launch_path)
     )
 
+    waypoint_map_file = os.path.join(
+        get_package_share_directory('nift_waypoint'),
+        'maps',
+        'lanelet2_mcity.osm'
+    )
+
     lidar_node = Node(
         package='shuttle_perception',
         executable='lidar_node',
@@ -70,9 +76,36 @@ def generate_launch_description():
         parameters=[{'use_sim_time': True}]
     )
 
+    waypoint_node = Node(
+        package='nift_waypoint',
+        executable='waypoint_node',
+        name='waypoint_node',
+        output='screen',
+        parameters=[
+            {'use_sim_time': True},
+            {'map_file': waypoint_map_file},
+            {'fix_topic': '/gnss/fix'},
+            {'map_origin_lat': 42.3005},
+            {'map_origin_lon': -83.6987},
+        ]
+    )
+
+    gps_simulator_node = Node(
+        package='nift_gnss_beacon',
+        executable='gps_simulator',
+        name='gps_simulator_node',
+        output='screen',
+        parameters=[
+            {'use_sim_time': True},
+            {'map_file': waypoint_map_file},
+            {'map_origin_lat': 42.3005},
+            {'map_origin_lon': -83.6987},
+        ]
+    )
+
     # LaunchDescription and add the actions
     ld = LaunchDescription()
-    
+
     ld.add_action(gui_arg)
     ld.add_action(rviz_arg)
     ld.add_action(world_arg)
@@ -80,5 +113,7 @@ def generate_launch_description():
     ld.add_action(launch_localization)
     ld.add_action(launch_navigation)
     ld.add_action(lidar_node)
+    ld.add_action(waypoint_node)
+    ld.add_action(gps_simulator_node)
 
     return ld

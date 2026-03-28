@@ -6,6 +6,8 @@ navsat_transform:
     yaw_offset: 3.1415926 # REP-103: East-North-Up for x-y-z
     publish_filtered_gps: false  # For clean lat/lon coordinates; turn on if needed
     broadcast_cartesian_transform: true
+    # ROS 2 parameter files cannot parse mixed-type YAML sequences here.
+    # Let navsat_transform initialize its datum from the first valid fix.
     wait_for_datum: false
     transform_timeout: 0.1
     delay: 3.0
