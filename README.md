@@ -24,11 +24,12 @@ Simulation Packges in [nift_simulation](./nift_simulation/)
 ### 1. Prerequisites
 * **OS**: Ubuntu 22.04
 * **ROS 2**: Humble (installed at `/opt/ros/humble`)
-* **CAN Dependency**: 
+* **CAN Dependency and lanelet2 Depnedency**: 
 ```bash
 sudo apt update
 sudo apt install ros-${ROS_DISTRO}-can-msgs         # CAN
 sudo apt install ros-${ROS_DISTRO}-gazebo-ros-pkgs  # Gazebo
+sudo apt install ros-humble-lanelet2
 ```
 
 
