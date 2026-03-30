@@ -269,6 +269,29 @@ class WaypointNode(Node):
         if self.manual_start_selected:
             return
 
+        # When GPS fix data is available, fix_callback owns the position update.
+        # odom_callback only provides a fallback for simulation startup (before the
+        # first GPS fix arrives) and for heading tracking via TF.
+        # This avoids overwriting fix_callback's correct lat/lon-derived position with
+        # TF coordinates from shuttle_tf_node, which uses a different origin
+        # (first GPS fix) than the display frame that _display_to_lanelet_xy expects.
+        if self.fix_count > 0:
+            # Still try to refine heading from TF if available (more accurate than raw odom).
+            try:
+                tf_stamped = self.tf_buffer.lookup_transform(
+                    'map',
+                    'base_link',
+                    rclpy.time.Time(),
+                    timeout=rclpy.duration.Duration(seconds=0.05),
+                )
+                self.vehicle_heading_rad = self._heading_from_quaternion(
+                    tf_stamped.transform.rotation
+                )
+            except Exception:
+                pass
+            return
+
+        # No GPS fix yet: use TF or raw odom for initial position.
         # Prefer TF-based position (map frame) over raw odom (odom frame).
         # This is essential after "2D Pose Estimate": initialpose_teleport.py rebases
         # map→odom so the model appears at the clicked position, but the raw odom
