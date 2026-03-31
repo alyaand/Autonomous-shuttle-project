@@ -1,8 +1,11 @@
 import math
 import numpy as np
-from nift_control.can_node import Gear
+from .can_node import Gear
 from .interfaces import LongitudinalController, LateralController, VehicleBridge
 from enum import Enum
+from nift_integration.shuttle_config import ShuttleConfig
+
+shuttle = ShuttleConfig()
 
 class VehicleState(Enum):
     STANDBY = 0
@@ -22,19 +25,14 @@ __all__ = [
 ]
 
 # Constants
-SHUTTLE_WHEELBASE = 2.082       # [m]
-SHUTTLE_U_LIMIT = 255           # Maximum CAN bus actuator command (0-255)
-NAV_PURE_PURSUIT_LD_MIN = 4.0   # [m]
-NAV_PURE_PURSUIT_LD_MAX = 8.0   # [m]
-NAV_BASE_SPEED = 2.0            # [m/s]
+CAN_CMD_LIMIT = 255           # Maximum CAN bus actuator command (0-255)
 
 # ===============================================#
 #               LATERAL CONTROLLERS              #
 # ===============================================#
 class PurePursuitController(LateralController):
-    def __init__(self, wheelbase=SHUTTLE_WHEELBASE, ld_min=NAV_PURE_PURSUIT_LD_MIN, 
-                 ld_max=NAV_PURE_PURSUIT_LD_MAX, base_speed=NAV_BASE_SPEED):
-        self.L = wheelbase
+    def __init__(self, ld_min, ld_max, base_speed):
+        self.L = shuttle.wheel_base
         self.ld_min = ld_min
         self.ld_max = ld_max
         self.base_speed = base_speed
@@ -138,7 +136,7 @@ class PIDController(LongitudinalController):
         self.previous_error = error
 
         u = (self.kp * error) + (self.ki * self.integral_error) + (self.kd * derivative)
-        u_lim = np.clip(u, -SHUTTLE_U_LIMIT, SHUTTLE_U_LIMIT)
+        u_lim = np.clip(u, -CAN_CMD_LIMIT, CAN_CMD_LIMIT)
 
         return u_lim
     
@@ -222,7 +220,7 @@ class ADRCController(LongitudinalController):
         # 3. / b0: We scale the whole thing by how powerful our motor is.
         u = (self.Kp * (r - est_speed) - est_disturbance) / self.b0
         
-        u_lim = np.clip(u, -SHUTTLE_U_LIMIT, SHUTTLE_U_LIMIT)
+        u_lim = np.clip(u, -CAN_CMD_LIMIT, CAN_CMD_LIMIT)
         self.u_prev = u_lim
         return u_lim
 
@@ -322,7 +320,7 @@ class NiftVehicleBridge(VehicleBridge):
         throttle = 0
         brake = 0
         gear = Gear.NEUTRAL
-        actuation_mag = int(np.clip(abs(u), 0, SHUTTLE_U_LIMIT))
+        actuation_mag = int(np.clip(abs(u), 0, CAN_CMD_LIMIT))
 
         if self.state in [VehicleState.FORWARD, VehicleState.BRAKING_TO_REVERSE]:
             gear = Gear.FORWARD

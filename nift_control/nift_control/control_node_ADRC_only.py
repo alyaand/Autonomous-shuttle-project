@@ -7,8 +7,8 @@ from can_msgs.msg import Frame   # from the can_msgs package
 from geometry_msgs.msg import TwistStamped
 from geometry_msgs.msg import Vector3   # for tuning params
 
-from nift_control.can_node import Gear, set_command, set_estop
-from nift_control.implementations import *
+from nift_control.utils.can_node import Gear, set_command, set_estop
+from nift_control.utils.implementations import *
 
 # Constants
 CONTROL_FREQUENCY = 20      # [Hz]

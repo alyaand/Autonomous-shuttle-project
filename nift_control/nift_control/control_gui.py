@@ -9,7 +9,7 @@ from rclpy.qos import qos_profile_sensor_data
 import tkinter as tk
 from tkinter import ttk
 import math
-from nift_control.can_node import set_command, set_estop
+from nift_control.utils.can_node import set_command, set_estop
 from geometry_msgs.msg import Vector3
 
 class ControlGuiNode(Node):

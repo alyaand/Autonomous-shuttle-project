@@ -12,15 +12,17 @@ import numpy as np
 from can_msgs.msg import Frame
 from geometry_msgs.msg import TwistStamped, Vector3
 from nift_interfaces.msg import LocalTrajectory
-from nift_control.can_node import Gear, set_command, set_estop
-from nift_control.implementations import *
+from nift_control.utils.can_node import Gear, set_command, set_estop
+from nift_control.utils.implementations import *
+from nift_integration.shuttle_config import ShuttleConfig
+
+# Instantiate ShuttleConfig globally
+shuttle = ShuttleConfig()
 
 # Constants
 CONTROL_FREQUENCY = 20              # [Hz]
 WATCHDOG_TIMEOUT = 0.5              # [s]
 NAV_CTE_TOLERANCE = 1.5             # [m]
-SHUTTLE_MAX_STEERING_ANGLE = 0.2618 # [rad]
-SHUTTLE_MAX_SPEED = 4.91744         # [m/s]     TODO: this might be wrong
 
 class ControlNode(Node):
     def __init__(self):
@@ -28,7 +30,7 @@ class ControlNode(Node):
         
         # --- Controller Setup ---
         self.long_controller = ADRCController(delta=1.0/CONTROL_FREQUENCY, b0=0.5, w_cl=2.0, k_eso=5.0)
-        self.lat_controller = PurePursuitController()   # Default param in implementations.py
+        self.lat_controller = PurePursuitController(ld_min=4.0, ld_max=8.0, base_speed=2.0)
         self.bridge = NiftVehicleBridge()
 
         # --- TF2 SETUP ---
@@ -153,10 +155,10 @@ class ControlNode(Node):
             # Apply Physics & Safety Limits
             # TODO: need to organize both logics acting on speed in planner and control, remove redundant
             speed_factor = np.clip(1.0 - (cte / NAV_CTE_TOLERANCE), 0.5, 1.0)
-            steer_limit_factor = 1.0 - (abs(self.desired_steer) / SHUTTLE_MAX_STEERING_ANGLE) * 0.4
+            steer_limit_factor = 1.0 - (abs(self.desired_steer) / shuttle.max_steering_angle) * 0.4
             
             self.desired_speed = np.clip(
-                base_target_speed * speed_factor * steer_limit_factor, 0.0, SHUTTLE_MAX_SPEED
+                base_target_speed * speed_factor * steer_limit_factor, 0.0, shuttle.max_speed
             )
 
         # 4. Longitudinal Control (ADRC)
