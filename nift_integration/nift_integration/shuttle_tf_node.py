@@ -73,7 +73,7 @@ class ShuttleDynamicBroadcaster(Node):
         t.child_frame_id = 'base_link'
         t.transform.translation.x = float(base_x_map)
         t.transform.translation.y = float(base_y_map)
-        t.transform.translation.z = msg.altitude - self.gnss_offset_z
+        t.transform.translation.z = 0
         t.transform.rotation.z = math.sin(self.current_yaw_enu / 2.0)
         t.transform.rotation.w = math.cos(self.current_yaw_enu / 2.0)
 
