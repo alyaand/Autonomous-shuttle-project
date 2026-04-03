@@ -19,7 +19,20 @@ def generate_launch_description():
         'navigation.launch.py'
     )
 
+    # --- THE ONE WE JUST MADE ---
+    # Update 'YOUR_PACKAGE_NAME' and the filename to wherever you saved the stripped-down 
+    # Robot State Publisher & RViz launch file from the previous step.
+    hardware_bringup_launch_path = os.path.join(
+        get_package_share_directory('shuttle_gazebo'), 
+        'launch',
+        'launch_rviz.launch.py' 
+    )
+
     # Include actions
+    launch_hardware_bringup = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(hardware_bringup_launch_path)
+    )
+
     launch_localization = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(localization_launch_path)
     )
@@ -50,7 +63,8 @@ def generate_launch_description():
 
     # LaunchDescription and add the actions
     ld = LaunchDescription()
-
+    
+    ld.add_action(launch_hardware_bringup)
     ld.add_action(launch_localization)
     ld.add_action(launch_navigation)
     ld.add_action(waypoint_node)

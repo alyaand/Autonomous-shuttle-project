@@ -21,7 +21,7 @@ class ShuttleDynamicBroadcaster(Node):
         self.current_yaw_enu = 0.0  # Radians, East = 0
 
         # Offsets: GNSS relative to base_link (in meters)
-        self.gnss_offset_x = -0.5
+        self.gnss_offset_x = 0.0        # tbd, 1.3
         self.gnss_offset_y = 0.0
         self.gnss_offset_z = 2.5
 
