@@ -1,8 +1,8 @@
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy
-from geometry_msgs.msg import Twist
-from nav_msgs.msg import Odometry, Path
+from rclpy.qos import DurabilityPolicy, HistoryPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+from geometry_msgs.msg import TwistStamped, Twist
+from nav_msgs.msg import Path, Odometry
 from std_msgs.msg import String
 from visualization_msgs.msg import Marker
 from tf2_ros import TransformException
@@ -27,6 +27,10 @@ class WaypointFollowerGlobal(Node):
     def __init__(self):
         super().__init__('waypoint_follower_global')
 
+        # Declare the sim mode parameter (Default is False -> Real World Mode)
+        self.declare_parameter('use_sim_mode', False)
+        self.use_sim_mode = self.get_parameter('use_sim_mode').value
+
         path_qos = QoSProfile(
             history=HistoryPolicy.KEEP_LAST,
             depth=1,
@@ -38,10 +42,20 @@ class WaypointFollowerGlobal(Node):
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
 
-        # Publishers and Subscribers
-        self.odom_sub = self.create_subscription(Odometry, '/odometry/global', self.velocity_callback, 10)
+        # ---------------------------------------------------------
+        # Architecture Toggle: Sim vs. Real Pubs & Subs
+        # ---------------------------------------------------------
+        if self.use_sim_mode:
+            self.get_logger().info("--- Running in SIMULATION Mode ---")
+            self.odom_sub = self.create_subscription(Odometry, '/odometry/global', self.velocity_callback_sim, 10)
+            self.cmd_pub = self.create_publisher(Twist, '/ackermann_like_controller/cmd_vel', 10)
+        else:
+            self.get_logger().info("--- Running in REAL WORLD Mode ---")
+            self.odom_sub = self.create_subscription(TwistStamped, '/gnss/vel', self.velocity_callback_real, qos_profile_sensor_data)
+            self.cmd_pub = self.create_publisher(TwistStamped, '/control', 10)
+
+        # Common Publishers / Subscribers
         self.path_sub = self.create_subscription(Path, '/planned_path', self.path_callback, path_qos)
-        self.cmd_pub = self.create_publisher(Twist, '/ackermann_like_controller/cmd_vel', 10)
         self.marker_pub = self.create_publisher(Marker, '/waypoint_target_marker', 10)
         self.telemetry_pub = self.create_publisher(String, '/nav_telemetry', 10)
 
@@ -62,12 +76,14 @@ class WaypointFollowerGlobal(Node):
         self.is_navigating = False
         self.srv = self.create_service(Trigger, 'start_navigation', self.start_nav_callback)
         self.get_logger().info("Navigation Node Ready. Waiting for '/start_navigation' service call...")
-        # Trigger cmd: ros2 service call /start_navigation std_srvs/srv/Trigger
 
         self.timer = self.create_timer(0.1, self.control_loop)
 
-    def velocity_callback(self, msg):
-        # We only care about the speed for the adaptive lookahead calculation
+    # Separate callbacks to handle the different incoming message types cleanly
+    def velocity_callback_real(self, msg: TwistStamped):
+        self.curr_vel = msg.twist.linear.x
+
+    def velocity_callback_sim(self, msg: Odometry):
         self.curr_vel = msg.twist.twist.linear.x
 
     def path_callback(self, msg: Path):
@@ -101,10 +117,6 @@ class WaypointFollowerGlobal(Node):
         return response
 
     def get_robot_pose(self):
-        """
-        Look up the current position of the robot in the MAP frame.
-        This automatically handles the GPS + Odom fusion.
-        """
         try:
             now = rclpy.time.Time()
             trans = self.tf_buffer.lookup_transform('map', 'base_link', now)
@@ -129,7 +141,7 @@ class WaypointFollowerGlobal(Node):
         self.curr_y_rear = self.curr_y - (SHUTTLE_WHEELBASE / 2.0) * math.sin(self.curr_yaw)
 
         base_speed = NAV_BASE_SPEED
-        dist_final = 999.0  # Default dummy value
+        dist_final = 999.0  
 
         # Loop-Safe Stopping & Deceleration logic
         is_final_segment = (self.current_wp_idx >= len(self.waypoints) - 2)
@@ -138,14 +150,12 @@ class WaypointFollowerGlobal(Node):
             last_wp = self.waypoints[-1]
             dist_final = math.hypot(last_wp[0] - self.curr_x_rear, last_wp[1] - self.curr_y_rear)
 
-            # Stop Condition
             if dist_final < NAV_GOAL_TOLERANCE:
                 self._stop_robot()
                 self.get_logger().info("Arrived at Final Destination.")
                 self.timer.cancel()
                 return
 
-            # Deceleration Condition
             if dist_final < NAV_DECEL_DISTANCE:
                 decel_ratio = (dist_final - NAV_GOAL_TOLERANCE) / (NAV_DECEL_DISTANCE - NAV_GOAL_TOLERANCE)
                 decel_ratio = np.clip(decel_ratio, 0.0, 1.0)
@@ -157,21 +167,37 @@ class WaypointFollowerGlobal(Node):
         )
         self.publish_marker(tx, ty)
 
-        # Calculate CTE
+        # Calculate CTE (Safely bounded)
+        next_idx = min(self.current_wp_idx + 1, len(self.waypoints) - 1)
         p1 = np.array(self.waypoints[self.current_wp_idx])
-        p2 = np.array(self.waypoints[self.current_wp_idx + 1])
-        cte = abs(np.cross(p2 - p1, p1 - np.array([self.curr_x_rear, self.curr_y_rear]))) / np.linalg.norm(p2 - p1)
+        p2 = np.array(self.waypoints[next_idx])
+
+        dist = np.linalg.norm(p2 - p1)
+        if dist < 1e-6:
+            cte = 0.0
+        else:
+            cte = abs(np.cross(p2 - p1, p1 - np.array([self.curr_x_rear, self.curr_y_rear]))) / dist
 
         # Implement Speed Control limits
         speed_factor = np.clip(1.0 - (cte / NAV_CTE_TOLERANCE), 0.5, 1.0)
         steer_limit_factor = 1.0 - (abs(steering_angle) / SHUTTLE_MAX_STEERING_ANGLE) * 0.4
         target_speed = np.clip(base_speed * speed_factor * steer_limit_factor, 0.0, SHUTTLE_MAX_SPEED)
+        target_steer = np.clip(steering_angle, -SHUTTLE_MAX_STEERING_ANGLE, SHUTTLE_MAX_STEERING_ANGLE)
 
-        # Publish Twist
-        msg = Twist()
-        msg.linear.x = target_speed
-        msg.angular.z = np.clip(steering_angle, -SHUTTLE_MAX_STEERING_ANGLE, SHUTTLE_MAX_STEERING_ANGLE)
-        self.cmd_pub.publish(msg)
+        # ---------------------------------------------------------
+        # Publish correctly formatted message based on mode
+        # ---------------------------------------------------------
+        if self.use_sim_mode:
+            msg = Twist()
+            msg.linear.x = float(target_speed)
+            msg.angular.z = float(target_steer)
+            self.cmd_pub.publish(msg)
+        else:
+            msg = TwistStamped()
+            msg.header.frame_id = 'go'  
+            msg.twist.linear.x = float(target_speed)
+            msg.twist.angular.z = float(target_steer)
+            self.cmd_pub.publish(msg)
 
         # Log details to RViz
         telemetry_text = (
@@ -188,8 +214,10 @@ class WaypointFollowerGlobal(Node):
         self.telemetry_pub.publish(telemetry_msg)
 
     def _stop_robot(self):
-        msg = Twist()
-        self.cmd_pub.publish(msg)
+        if self.use_sim_mode:
+            self.cmd_pub.publish(Twist())
+        else:
+            self.cmd_pub.publish(TwistStamped())
 
     #=============== VISUALIZATION =====================#
     def publish_marker(self, x, y):

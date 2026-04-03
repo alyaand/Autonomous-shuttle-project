@@ -46,7 +46,7 @@ class PurePursuitController:
 
     def _get_lookahead_point(self, curr_x_rear, curr_y_rear, lookahead_dist, current_wp_idx):
         best_point = None
-        search_end_idx = min(current_wp_idx + 2, len(self.waypoints) - 1)
+        search_end_idx = min(current_wp_idx + 20, len(self.waypoints) - 1)  # Need to verify
         updated_idx = current_wp_idx
 
         for i in range(current_wp_idx, search_end_idx):

@@ -221,7 +221,9 @@ class LidarObstacleNode(Node):
         self.declare_parameter('max_cluster_size', 5000)
 
         self.declare_parameter('min_hull_points', 3)
+        self.declare_parameter('lidar_frame', 'laser_frame')
 
+        self.lidar_frame = self.get_parameter('lidar_frame').value
         input_topic = self.get_parameter('input_topic').value
         obstacles_topic = self.get_parameter('obstacles_topic').value
         self.publish_debug_clouds = bool(self.get_parameter('publish_debug_clouds').value)
@@ -340,8 +342,7 @@ class LidarObstacleNode(Node):
     # ============== Visualizing in RViz ====================== #
     def publish_roi_marker(self):
         marker = Marker()
-        # FIX 1: Ensure this matches your actual Lidar frame name
-        marker.header.frame_id = "laser_frame" 
+        marker.header.frame_id = self.lidar_frame
         marker.header.stamp = self.get_clock().now().to_msg()
         marker.type = Marker.LINE_LIST
         marker.action = Marker.ADD

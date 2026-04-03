@@ -175,7 +175,7 @@ class GPSSimulator(Node):
         # --- Publish gnss/fix ---
         fix = NavSatFix()
         fix.header.stamp = now
-        fix.header.frame_id = 'gps'
+        fix.header.frame_id = 'gps_frame_1'
         fix.latitude = gps_pt.lat
         fix.longitude = gps_pt.lon
         fix.altitude = 0.0
@@ -187,7 +187,7 @@ class GPSSimulator(Node):
         # --- Publish /gnss/vel (speed from odom twist) ---
         vel = TwistStamped()
         vel.header.stamp = now
-        vel.header.frame_id = 'gps'
+        vel.header.frame_id = 'gps_frame_1'
         vel.twist.linear.x = self.latest_speed_mps
         self.pub_vel.publish(vel)
 

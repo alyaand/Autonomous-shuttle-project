@@ -27,7 +27,7 @@ class InitialPoseTeleport(Node):
         self.odom_topic = self.get_parameter('odom_topic').value
         self.tf_publish_period_s = float(self.get_parameter('tf_publish_period_s').value)
 
-        self.clients = {}
+        self.teleport_clients = {}
         self.active_service_name = None
         self.tf_broadcaster = TransformBroadcaster(self)
         self.map_to_odom_x = 0.0
@@ -126,10 +126,10 @@ class InitialPoseTeleport(Node):
 
     def _get_available_client(self):
         for service_name in self._candidate_service_names():
-            client = self.clients.get(service_name)
+            client = self.teleport_clients.get(service_name)
             if client is None:
                 client = self.create_client(SetEntityState, service_name)
-                self.clients[service_name] = client
+                self.teleport_clients[service_name] = client
 
             if client.wait_for_service(timeout_sec=0.2):
                 if self.active_service_name != service_name:

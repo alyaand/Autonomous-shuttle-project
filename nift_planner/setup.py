@@ -24,7 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'planner_node = nift_planner.planner_node:main'
+            'waypoint_follower = nift_planner.waypoint_follower:main'
         ],
     },
 )
