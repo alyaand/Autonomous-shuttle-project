@@ -29,6 +29,7 @@ setup(
     entry_points={
         'console_scripts': [
             'waypoint_follower = shuttle_navigation.waypoint_follower:main',
+            'waypoint_follower_copy = shuttle_navigation.waypoint_follower_copy:main',
         ],
     },
 )

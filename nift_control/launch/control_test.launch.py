@@ -26,21 +26,21 @@ def generate_launch_description():
             executable='control_node',
             name='control_node',
             output='screen'
-        ),
-
-        # 3. GUI Input (Temporary Planner)
-        Node(
-            package='nift_control',
-            executable='control_gui',
-            name='control_gui',
-            output='screen'
-        ),
-
-        # 4. Grapher
-        Node(
-            package='nift_control',
-            executable='pid_grapher',
-            name='pid_grapher',
-            output='screen'
         )
+
+        # # 3. GUI Input (Temporary Planner)
+        # Node(
+        #     package='nift_control',
+        #     executable='control_gui',
+        #     name='control_gui',
+        #     output='screen'
+        # ),
+
+        # # 4. Grapher
+        # Node(
+        #     package='nift_control',
+        #     executable='pid_grapher',
+        #     name='pid_grapher',
+        #     output='screen'
+        # )
     ])
