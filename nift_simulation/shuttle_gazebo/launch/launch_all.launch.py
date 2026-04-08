@@ -4,7 +4,7 @@ from launch import LaunchDescription
 from launch.actions import IncludeLaunchDescription, DeclareLaunchArgument
 from launch.substitutions import LaunchConfiguration
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.conditions import IfCondition  # <-- NEW: Import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch_ros.actions import Node
 
 def generate_launch_description():
@@ -16,7 +16,7 @@ def generate_launch_description():
     #   (Uses Gazebo, listens to /odometry/global, publishes Twist)
     #
     # To run on REAL HARDWARE:
-    #   ros2 launch <this_package> <this_file.launch.py> sim_mode:=false rviz:=false
+    #   ros2 launch <this_package> <this_file.launch.py> sim_mode:=false rviz:=true
     #   (Listens to real /gnss/vel, publishes TwistStamped to CAN bridge, Skips Gazebo)
     # =========================================================================
 
@@ -48,10 +48,16 @@ def generate_launch_description():
     world_config = LaunchConfiguration('world')
 
     # --- File Paths ---
-    localization_launch_path = os.path.join(
+    sim_localization_launch_path = os.path.join(
         get_package_share_directory('shuttle_bringup'),
         'launch',
         'localization.launch.py'
+    )
+
+    real_localization_launch_path = os.path.join(
+        get_package_share_directory('nift_integration'),
+        'launch',
+        'shuttle_tf.launch.py'
     )
 
     simulation_launch_path = os.path.join(
@@ -66,9 +72,25 @@ def generate_launch_description():
         'lanelet2_mcity.osm'
     )
 
+    # --- UPDATED: Path to RViz config ---
+    rviz_config_path = os.path.join(
+        get_package_share_directory('shuttle_description'),
+        'rviz',
+        'navigation.rviz'
+    )
+
     # --- Included Launch Files ---
-    launch_localization = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(localization_launch_path)
+    # --- Localization / TF Tree Toggles ---
+    # SIMULATION: Uses EKF fusion
+    launch_sim_localization = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(sim_localization_launch_path),
+        condition=IfCondition(sim_mode_config)
+    )
+
+    # REAL WORLD: Uses direct dual-beacon map->base_link transform
+    launch_real_localization = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(real_localization_launch_path),
+        condition=UnlessCondition(sim_mode_config)
     )
 
     # --- UPDATED: Conditionally launch Gazebo ---
@@ -76,8 +98,8 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(simulation_launch_path),
         launch_arguments={
             'gui': gui_config,
-            'rviz': rviz_config,
             'world': world_config,
+            # 'rviz': rviz_config  <-- Removed, RViz is handled locally now
         }.items(),
         condition=IfCondition(sim_mode_config)  # <-- ONLY launch if sim_mode:=true
     )
@@ -119,7 +141,7 @@ def generate_launch_description():
         ]
     )
 
-    # --- UPDATED: Conditionally launch the fake GPS ---
+    # --- Conditionally launch the fake GPS ---
     gps_simulator_node = Node(
         package='nift_gnss_beacon',
         executable='gps_simulator',
@@ -134,6 +156,17 @@ def generate_launch_description():
         ]
     )
 
+    # --- UPDATED: RViz Node ---
+    rviz_node = Node(
+        package='rviz2',
+        executable='rviz2',
+        name='rviz2',
+        arguments=['-d', rviz_config_path],
+        output='screen',
+        parameters=[{'use_sim_time': sim_mode_config}],
+        condition=IfCondition(rviz_config) # Runs in real OR sim, as long as rviz:=true
+    )
+
     # --- Launch Description Assembly ---
     ld = LaunchDescription()
 
@@ -145,7 +178,9 @@ def generate_launch_description():
 
     # Add core systems
     ld.add_action(launch_simulation)
-    ld.add_action(launch_localization)
+    ld.add_action(launch_sim_localization)   # EKF tree (if sim_mode:=true)
+    ld.add_action(launch_real_localization)  # Beacon tree (if sim_mode:=false)
+    ld.add_action(rviz_node)                 # RViz (if rviz:=true)
 
     # Add NiFT custom nodes
     ld.add_action(lidar_node)

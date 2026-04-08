@@ -21,11 +21,6 @@ def generate_launch_description():
     use_gazebo_gui = DeclareLaunchArgument(
         'gui', default_value='false', description='Open the Gazebo client window'
     )
-    
-    # Toggle for RViz
-    use_rviz = DeclareLaunchArgument(
-        'rviz', default_value='true', description='Open RViz'
-    )
 
     # Read world file
     world_arg = DeclareLaunchArgument(
@@ -34,12 +29,11 @@ def generate_launch_description():
 
     use_sim_time_config = LaunchConfiguration('use_sim_time')
     gui_config = LaunchConfiguration('gui')
-    rviz_config = LaunchConfiguration('rviz')
     world_config = LaunchConfiguration('world')
 
     world_file = PathJoinSubstitution([FindPackageShare("shuttle_gazebo"), 'worlds', world_config])
     gazebo_params_file = os.path.join(get_package_share_directory("shuttle_gazebo"), 'config', 'gazebo_params.yaml')
-    shuttle_description_path = os.path.join(get_package_share_directory('shuttle_description'))
+    # shuttle_description_path = os.path.join(get_package_share_directory('shuttle_description')) # No longer needed here
 
     # --- Gazebo ---
     gazebo = IncludeLaunchDescription(
@@ -96,20 +90,9 @@ def generate_launch_description():
         output='screen'
     )
 
-    # --- Visualization ---
-    rviz = Node(
-        package='rviz2',
-        executable='rviz2',
-        arguments=['-d', os.path.join(shuttle_description_path, 'rviz/navigation.rviz')],
-        output='screen',
-        parameters=[{'use_sim_time': use_sim_time_config}],
-        condition=IfCondition(rviz_config)
-    )
-
     return LaunchDescription([
         use_sim_time,
         use_gazebo_gui,
-        use_rviz,
         world_arg,
         RegisterEventHandler(
             event_handler=OnProcessExit(target_action=spawn_entity, on_exit=[load_joint_state_broadcaster])
@@ -121,5 +104,4 @@ def generate_launch_description():
         node_robot_state_publisher,
         initialpose_teleport,
         spawn_entity,
-        rviz,
     ])
