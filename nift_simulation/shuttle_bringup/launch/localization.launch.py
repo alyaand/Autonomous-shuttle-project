@@ -57,6 +57,6 @@ def generate_launch_description():
 
     return LaunchDescription([
         local_ekf_node,
-        global_ekf_node,
-        navsat_node
+        # global_ekf_node,
+        # navsat_node
     ])

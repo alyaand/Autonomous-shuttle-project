@@ -36,7 +36,9 @@ endif()
 # Build the shared library for the RViz plugin
 add_library(shuttle_gazebo_rviz_plugins SHARED
   src/nav_panel.cpp
+  src/tf_monitor_panel.cpp
   include/shuttle_gazebo/nav_panel.hpp
+  include/shuttle_gazebo/tf_monitor_panel.hpp
 )
 
 target_include_directories(shuttle_gazebo_rviz_plugins PUBLIC

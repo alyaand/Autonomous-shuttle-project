@@ -4,4 +4,10 @@
          base_class_type="rviz_common::Panel">
     <description>A panel to trigger the navigation start service.</description>
   </class>
+
+  <class name="shuttle_gazebo/TfMonitorPanel" 
+         type="shuttle_gazebo::TfMonitorPanel" 
+         base_class_type="rviz_common::Panel">
+    <description>Monitors map to base_link transforms.</description>
+  </class>
 </library>

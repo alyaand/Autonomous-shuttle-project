@@ -47,14 +47,13 @@ class WaypointFollowerGlobal(Node):
         # ---------------------------------------------------------
         if self.use_sim_mode:
             self.get_logger().info("--- Running in SIMULATION Mode ---")
-            self.odom_sub = self.create_subscription(Odometry, '/odometry/global', self.velocity_callback_sim, 10)
             self.cmd_pub = self.create_publisher(Twist, '/ackermann_like_controller/cmd_vel', 10)
         else:
             self.get_logger().info("--- Running in REAL WORLD Mode ---")
-            self.odom_sub = self.create_subscription(TwistStamped, '/gnss/vel', self.velocity_callback_real, qos_profile_sensor_data)
             self.cmd_pub = self.create_publisher(TwistStamped, '/control', 10)
 
         # Common Publishers / Subscribers
+        self.odom_sub = self.create_subscription(TwistStamped, '/gnss/vel', self.velocity_callback, qos_profile_sensor_data)
         self.path_sub = self.create_subscription(Path, '/planned_path', self.path_callback, path_qos)
         self.marker_pub = self.create_publisher(Marker, '/waypoint_target_marker', 10)
         self.telemetry_pub = self.create_publisher(String, '/nav_telemetry', 10)
@@ -80,11 +79,8 @@ class WaypointFollowerGlobal(Node):
         self.timer = self.create_timer(0.1, self.control_loop)
 
     # Separate callbacks to handle the different incoming message types cleanly
-    def velocity_callback_real(self, msg: TwistStamped):
+    def velocity_callback(self, msg: TwistStamped):
         self.curr_vel = msg.twist.linear.x
-
-    def velocity_callback_sim(self, msg: Odometry):
-        self.curr_vel = msg.twist.twist.linear.x
 
     def path_callback(self, msg: Path):
         if len(msg.poses) < 2:
@@ -205,9 +201,7 @@ class WaypointFollowerGlobal(Node):
             f"Curr V:    {self.curr_vel:.2f} m/s\n"
             f"Dist End:  {dist_final:.2f} m\n"
             f"CTE:       {cte:.2f} m\n"
-            f"Next WP:   {self.current_wp_idx+1}\n"
-            f"Pos X:     {self.curr_x:.2f}\n"
-            f"Pos Y:     {self.curr_y:.2f}"
+            f"Next WP:   {self.current_wp_idx+1}"
         )
         telemetry_msg = String()
         telemetry_msg.data = telemetry_text
