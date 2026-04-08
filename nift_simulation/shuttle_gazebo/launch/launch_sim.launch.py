@@ -1,7 +1,7 @@
 """
 File: launch_sim.launch.py
 Author: Kane Weng
-Date: April 7, 2026
+Date: Feb 24, 2026
 
 Description:
   This launch file initializes the Gazebo simulation environment for the NiFT shuttle.

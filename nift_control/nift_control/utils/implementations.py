@@ -1,3 +1,16 @@
+"""
+File: implementations.py
+Author: Kane Weng
+Date: Mar 14, 2026
+
+Description:
+  Concrete implementations of the vehicle control interfaces defined in interfaces.py.
+  Contains lateral steering controllers (Pure Pursuit), longitudinal speed 
+  controllers (PID, Active Disturbance Rejection Control), and Vehicle Bridges 
+  that utilize a Finite State Machine to safely map raw control signals into 
+  physical hardware actuation (gear, brake, throttle).
+"""
+
 import math
 import numpy as np
 from .can_node import Gear

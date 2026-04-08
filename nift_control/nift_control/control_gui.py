@@ -1,4 +1,25 @@
 #!/usr/bin/env python3
+"""
+File: control_gui.py
+Author: Kane Weng
+Date: Mar 15, 2026
+
+Description:
+  A Tkinter-based Graphical User Interface (GUI) for monitoring and testing the 
+  NiFT shuttle autonomy stack. Its primary purpose is to manually feed target 
+  velocities (Twist) and steering angles directly to the control node.
+  
+  Features:
+  - Live Telemetry Dashboard: Displays current speed, heading, and local positioning.
+  - Twist Control: Sends manual W/A/S/D commands to /control.
+  - ADRC Live Tuning: Dynamically adjusts controller parameters (b0, w_cl, k_eso) on the fly.
+  - Manual CAN Layer: Directly formats and sends hardware-level CAN frames for debugging.
+  - Software E-Stop: Instantly overrides all commands and halts the vehicle.
+
+Usage:
+  ros2 run nift_control control_gui_node
+"""
+
 import rclpy
 from rclpy.node import Node
 from geometry_msgs.msg import TwistStamped

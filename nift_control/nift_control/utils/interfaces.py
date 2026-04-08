@@ -1,3 +1,15 @@
+"""
+File: interfaces.py
+Author: Kane Weng
+Date: Mar 14, 2026
+
+Description:
+  Abstract Base Classes (ABCs) for the vehicle control system. 
+  Defines the standard architectural interfaces for Longitudinal Controllers, 
+  Lateral Controllers, and the Vehicle Bridge to ensure consistent 
+  API usage across the autonomy stack.
+"""
+
 from abc import ABC, abstractmethod
 
 class LongitudinalController(ABC):

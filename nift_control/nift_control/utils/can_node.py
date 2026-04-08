@@ -1,4 +1,24 @@
 #!/usr/bin/env python3
+"""
+File: can_node.py
+Author: Kane Weng
+Date: Feb 11, 2026
+
+Description:
+  This file serves as both a utility module and a standalone testing node for the CAN bus interface.
+  It provides helper functions (`compute_steering`, `set_estop`, `set_command`) containing the 
+  specific byte-encoding logic (like Motorola Big-Endian steering) required by the NiFT shuttle hardware. 
+  Other main controller nodes should import these helpers to construct valid CAN frames.
+  
+  When run directly, it launches a ROS 2 node with a command-line interface (CLI) to manually 
+  publish predefined CAN commands (forward, reverse, brake, e-stop) to the 'to_can_bus' topic 
+  for low-level hardware debugging.
+
+Usage (Manual Testing Mode):
+  ros2 run nift_control can_node (Currently not enabled)
+  (Follow the on-screen prompts to send manual commands like 'f1', 'b2', or 'e')
+"""
+
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data

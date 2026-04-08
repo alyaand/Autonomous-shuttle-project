@@ -1,4 +1,26 @@
 #!/usr/bin/env python3
+"""
+File: control_node.py
+Author: Kane Weng
+Date: Mar 12, 2026
+
+Description:
+  The main high-frequency (20Hz) control executor for the NiFT shuttle. 
+  It subscribes to target Twist commands from the planner and current vehicle 
+  speed from the GNSS. It uses an Active Disturbance Rejection Controller (ADRC) 
+  to compute the necessary actuation effort, which is then safely mapped to 
+  physical gear, brake, and throttle CAN commands via the NiftVehicleBridge state machine.
+
+  Key Features:
+  - Live Tuning: Listens to '/tune_adrc' to dynamically update ADRC parameters 
+    (b0, w_cl, k_eso) on the fly without interrupting the control loop.
+  - Safety Watchdog: Automatically halts and silences the vehicle if the upstream 
+    planner stops sending commands for more than 0.5 seconds.
+
+Usage:
+  ros2 run nift_control control_node
+"""
+
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data

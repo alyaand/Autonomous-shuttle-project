@@ -1,3 +1,21 @@
+"""
+File: control_test.launch.py
+Author: Kane Weng
+Date: Mar 18, 2026
+
+Description:
+  Hardware testing launch file for the NiFT control stack. It initializes the 
+  SocketCAN bridge for physical hardware communication and starts the GNSS beacon node.
+  
+  Crucially, it implements a "Smart Checkpoint" event handler that listens to the 
+  beacon node's output. The main control stack (control_node, control_gui, and 
+  pid_grapher) is strictly withheld until an 'auth_ok' authentication signal is 
+  received from the beacon, preventing premature or unsafe control execution.
+
+Usage:
+  ros2 launch nift_control control_test.launch.py
+"""
+
 import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -49,7 +67,7 @@ def generate_launch_description():
     ]
 
     # 4. The Smart Checkpoint Event Handler
-    # We use a mutable list to act as a simple state tracker. 
+    # Use a mutable list to act as a simple state tracker. 
     # This prevents the handler from trying to launch the stack twice.
     has_triggered = [False]
 
@@ -64,7 +82,7 @@ def generate_launch_description():
             
         return None
 
-    # Listen to both stdout and stderr!
+    # Listen to both stdout and stderr
     smart_checkpoint = RegisterEventHandler(
         OnProcessIO(
             target_action=beacon_node,
