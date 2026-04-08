@@ -14,6 +14,10 @@ import numpy as np
 from .steering_controllers import PurePursuitController
 from .steering_controllers import SHUTTLE_WHEELBASE, SHUTTLE_MAX_STEERING_ANGLE, SHUTTLE_MAX_SPEED
 
+# --- DIAGNOSTICS IMPORTS ---
+import diagnostic_updater
+import diagnostic_msgs.msg
+
 # Constants
 NAV_GOAL_TOLERANCE = 1.5        # [m]
 NAV_PURE_PURSUIT_LD_MIN = 4.0   # [m]
@@ -74,10 +78,32 @@ class WaypointFollowerGlobal(Node):
         # Navigation flag and service server
         self.is_navigating = False
         self.srv = self.create_service(Trigger, 'start_navigation', self.start_nav_callback)
+
+        # --- DIAGNOSTICS SETUP ---
+        self.diag_updater = diagnostic_updater.Updater(self)
+        self.diag_updater.setHardwareID("nav_stack")
+        self.diag_updater.add("Waypoint Follower", self._diagnostics_callback)
+
         self.get_logger().info("Navigation Node Ready. Waiting for '/start_navigation' service call...")
 
         self.timer = self.create_timer(0.1, self.control_loop)
 
+    def _diagnostics_callback(self, stat):
+        stat.add("Sim Mode Enabled", str(self.use_sim_mode))
+        stat.add("Active Waypoints", str(len(self.waypoints)))
+        stat.add("Current Target IDX", str(self.current_wp_idx))
+        stat.add("Is Navigating (Flag)", str(self.is_navigating))
+        
+        if self.is_navigating and len(self.waypoints) < 2:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.ERROR, "Navigating is TRUE but no valid path exists!")
+        elif self.is_navigating:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.OK, "Actively following route")
+        elif len(self.waypoints) >= 2:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.OK, "Route loaded, waiting for Start Navigation command")
+        else:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.OK, "Idle: Waiting for goal")
+        return stat
+    
     # Separate callbacks to handle the different incoming message types cleanly
     def velocity_callback(self, msg: TwistStamped):
         self.curr_vel = msg.twist.linear.x

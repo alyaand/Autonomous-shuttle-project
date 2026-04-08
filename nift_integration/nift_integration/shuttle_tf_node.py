@@ -11,6 +11,9 @@ import lanelet2
 from lanelet2.projection import UtmProjector
 from ament_index_python.packages import get_package_share_directory
 
+# --- DIAGNOSTICS IMPORTS ---
+import diagnostic_updater
+import diagnostic_msgs.msg
 
 class ShuttleDynamicBroadcaster(Node):
     def __init__(self):
@@ -81,12 +84,31 @@ class ShuttleDynamicBroadcaster(Node):
             NavSatFix, '/gnss/fix', self.gps_fix_callback, rclpy.qos.qos_profile_sensor_data)
         self.sub_heading = self.create_subscription(
             Float64, '/gnss/heading_deg', self.heading_callback, rclpy.qos.qos_profile_sensor_data)
+        
+        # --- DIAGNOSTICS SETUP ---
+        self.last_fix_time = None
+        self.diag_updater = diagnostic_updater.Updater(self)
+        self.diag_updater.setHardwareID("tf_broadcaster")
+        self.diag_updater.add("Real-World TF Bridge", self._diagnostics_callback)
 
+    def _diagnostics_callback(self, stat):
+        if self.last_fix_time is None:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.WARN, "Waiting for initial /gnss/fix...")
+        else:
+            time_diff = (self.get_clock().now() - self.last_fix_time).nanoseconds / 1e9
+            if time_diff > 2.0:
+                stat.summary(diagnostic_msgs.msg.DiagnosticStatus.ERROR, f"Hardware GNSS STALE (No fix for {time_diff:.1f}s)")
+            else:
+                stat.summary(diagnostic_msgs.msg.DiagnosticStatus.OK, "Publishing Map -> Base Link active")
+        return stat
+    
     def heading_callback(self, msg: Float64):
         # Convert Compass (North=0, CW) to ROS ENU (East=0, CCW)
         self.current_yaw_enu = math.radians(90.0 - msg.data)
 
     def gps_fix_callback(self, msg: NavSatFix):
+        self.last_fix_time = self.get_clock().now() # Update diagnostics
+        
         # 1. lat/lon → UTM → display coordinates (same as waypoint_node._to_display_xy)
         utm = self.projector.forward(
             lanelet2.core.GPSPoint(msg.latitude, msg.longitude, msg.altitude)

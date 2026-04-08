@@ -12,6 +12,9 @@ from sensor_msgs.msg import PointCloud2
 from sensor_msgs_py import point_cloud2
 from visualization_msgs.msg import Marker
 
+# --- DIAGNOSTICS IMPORTS ---
+import diagnostic_updater
+import diagnostic_msgs.msg
 
 # ----------------------------
 # Utility functions
@@ -264,9 +267,32 @@ class LidarObstacleNode(Node):
         self.roi_marker_pub = self.create_publisher(Marker, '/roi_visual', 10)
         self.create_timer(1.0, self.publish_roi_marker) # Publish once a second
 
+        # --- DIAGNOSTICS SETUP ---
+        self.last_cloud_time = None
+        self.last_obstacle_count = 0
+        self.diag_updater = diagnostic_updater.Updater(self)
+        self.diag_updater.setHardwareID("lidar_perception")
+        self.diag_updater.add("Obstacle Detection", self._diagnostics_callback)
+
         self.get_logger().info('LiDAR obstacle publisher is ready')
 
+    def _diagnostics_callback(self, stat):
+        stat.add("Last Obstacle Count", str(self.last_obstacle_count))
+        
+        if self.last_cloud_time is None:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.WARN, "Waiting for initial PointCloud data...")
+        else:
+            time_diff = (self.get_clock().now() - self.last_cloud_time).nanoseconds / 1e9
+            if time_diff > 2.0:
+                stat.summary(diagnostic_msgs.msg.DiagnosticStatus.ERROR, f"PointCloud data STALE (No data for {time_diff:.1f}s)")
+            else:
+                stat.summary(diagnostic_msgs.msg.DiagnosticStatus.OK, "Processing PointClouds normally")
+        return stat
+
     def pointcloud_callback(self, msg: PointCloud2):
+        # Update diagnostics timestamp
+        self.last_cloud_time = self.get_clock().now()
+
         # Force extraction into a pure list of tuples
         raw_data = point_cloud2.read_points(msg, field_names=('x', 'y', 'z'), skip_nans=True)
         xyz = np.array([(p[0], p[1], p[2]) for p in raw_data], dtype=np.float32)

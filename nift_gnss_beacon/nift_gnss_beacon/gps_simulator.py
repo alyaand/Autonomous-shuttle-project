@@ -33,6 +33,9 @@ from geometry_msgs.msg import TwistStamped
 from nav_msgs.msg import Odometry
 from std_msgs.msg import Float64
 
+import diagnostic_updater
+import diagnostic_msgs.msg
+
 
 class GPSSimulator(Node):
     def __init__(self):
@@ -131,6 +134,23 @@ class GPSSimulator(Node):
             f'rate={publish_rate_hz:.1f} Hz, odom_topic={self.odom_topic}'
         )
 
+        # Setup the Diagnostic Updater
+        self.diagnostic_updater = diagnostic_updater.Updater(self)
+        self.diagnostic_updater.setHardwareID("gps_sim")
+        
+        # Add a "Task" (Give it the display name for your RViz Panel, and the function to call)
+        self.diagnostic_updater.add("GPS Simulator", self._diagnostics_callback)
+
+    def _diagnostics_callback(self, stat):
+        # You can add logic here! For example, check if TF is failing.
+        # For now, we will just report OK.
+        stat.summary(diagnostic_msgs.msg.DiagnosticStatus.OK, "Simulating GPS")
+        
+        # You can even add custom data points that don't show up in the colored light, 
+        # but are attached to the message
+        stat.add("Simulated Speed (mps)", str(self.latest_speed_mps))
+        return stat
+    
     def _odom_callback(self, msg: Odometry):
         """Store speed from odom twist (position comes from TF, not raw odom)."""
         vx = msg.twist.twist.linear.x
@@ -203,6 +223,9 @@ class GPSSimulator(Node):
         hdg = Float64()
         hdg.data = heading_deg
         self.pub_heading.publish(hdg)
+
+        # Updater broadcast at the end of main loop
+        self.diagnostic_updater.update()
 
 
 def main(args=None):

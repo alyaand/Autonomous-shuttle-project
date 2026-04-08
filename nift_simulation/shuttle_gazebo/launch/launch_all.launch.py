@@ -13,7 +13,7 @@ def generate_launch_description():
     # =========================================================================
     # To run in SIMULATION (Default):
     #   ros2 launch <this_package> <this_file.launch.py>
-    #   (Uses Gazebo, listens to /odometry/global, publishes Twist)
+    #   (Uses Gazebo, static map->odom TF, fake GPS simulator, publishes Twist)
     #
     # To run on REAL HARDWARE:
     #   ros2 launch <this_package> <this_file.launch.py> sim_mode:=false rviz:=true
@@ -48,12 +48,6 @@ def generate_launch_description():
     world_config = LaunchConfiguration('world')
 
     # --- File Paths ---
-    sim_localization_launch_path = os.path.join(
-        get_package_share_directory('shuttle_bringup'),
-        'launch',
-        'localization.launch.py'
-    )
-
     real_localization_launch_path = os.path.join(
         get_package_share_directory('nift_integration'),
         'launch',
@@ -72,18 +66,19 @@ def generate_launch_description():
         'lanelet2_mcity.osm'
     )
 
-    # --- UPDATED: Path to RViz config ---
     rviz_config_path = os.path.join(
         get_package_share_directory('shuttle_description'),
         'rviz',
         'navigation.rviz'
     )
 
-    # --- Included Launch Files ---
-    # --- Localization / TF Tree Toggles ---
-    # SIMULATION: Uses EKF fusion
-    launch_sim_localization = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(sim_localization_launch_path),
+    # --- Included Launch Files & TF Toggles ---
+    # SIMULATION: Lock map to odom (Bypassing EKF)
+    sim_static_tf_node = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='sim_map_to_odom_tf',
+        arguments=['0', '0', '0', '0', '0', '0', 'map', 'odom'],
         condition=IfCondition(sim_mode_config)
     )
 
@@ -93,13 +88,12 @@ def generate_launch_description():
         condition=UnlessCondition(sim_mode_config)
     )
 
-    # --- UPDATED: Conditionally launch Gazebo ---
+    # --- Conditionally launch Gazebo ---
     launch_simulation = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(simulation_launch_path),
         launch_arguments={
             'gui': gui_config,
             'world': world_config,
-            # 'rviz': rviz_config  <-- Removed, RViz is handled locally now
         }.items(),
         condition=IfCondition(sim_mode_config)  # <-- ONLY launch if sim_mode:=true
     )
@@ -156,7 +150,7 @@ def generate_launch_description():
         ]
     )
 
-    # --- UPDATED: RViz Node ---
+    # --- RViz Node ---
     rviz_node = Node(
         package='rviz2',
         executable='rviz2',
@@ -178,7 +172,7 @@ def generate_launch_description():
 
     # Add core systems
     ld.add_action(launch_simulation)
-    ld.add_action(launch_sim_localization)   # EKF tree (if sim_mode:=true)
+    ld.add_action(sim_static_tf_node)        # Replaced EKF with static TF
     ld.add_action(launch_real_localization)  # Beacon tree (if sim_mode:=false)
     ld.add_action(rviz_node)                 # RViz (if rviz:=true)
 
@@ -186,6 +180,6 @@ def generate_launch_description():
     ld.add_action(lidar_node)
     ld.add_action(planner_node)       
     ld.add_action(waypoint_node)
-    ld.add_action(gps_simulator_node)
+    ld.add_action(gps_simulator_node)        # only if sim_mode:=true
 
     return ld

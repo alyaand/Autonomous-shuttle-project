@@ -1,3 +1,22 @@
+"""
+File: launch_sim.launch.py
+Author: Kane Weng
+Date: April 7, 2026
+
+Description:
+  This launch file initializes the Gazebo simulation environment for the NiFT shuttle.
+  It handles spawning the vehicle model (URDF/Xacro), starting the robot_state_publisher,
+  loading the joint_state_broadcaster and ackermann_like_controller via ros2_control,
+  and launching the initial pose teleportation node.
+
+Usage:
+  ros2 launch shuttle_gazebo launch_sim.launch.py [arguments]
+
+Arguments:
+  gui:=<true|false>             (Default: false) Open the Gazebo client window.
+  world:=<world_file>           (Default: empty.world) Load a specific world from shuttle_gazebo/worlds/.
+  use_sim_time:=<true|false>    (Default: true) Use simulation time.
+"""
 import os
 
 from launch_ros.actions import Node
@@ -13,19 +32,9 @@ from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
     # --- Launch Arguments ---
-    use_sim_time = DeclareLaunchArgument(
-        'use_sim_time', default_value='true', description='Use simulation time'
-    )
-    
-    # Toggle for the Gazebo UI window
-    use_gazebo_gui = DeclareLaunchArgument(
-        'gui', default_value='false', description='Open the Gazebo client window'
-    )
-
-    # Read world file
-    world_arg = DeclareLaunchArgument(
-        'world', default_value='empty.world', description='Name of the world file to load from shuttle_gazebo/worlds/'
-    )
+    use_sim_time = DeclareLaunchArgument('use_sim_time', default_value='true', description='Use simulation time')
+    use_gazebo_gui = DeclareLaunchArgument('gui', default_value='false', description='Open the Gazebo client window')   # Toggle for the Gazebo UI window
+    world_arg = DeclareLaunchArgument('world', default_value='empty.world', description='Name of the world file to load from shuttle_gazebo/worlds/')
 
     use_sim_time_config = LaunchConfiguration('use_sim_time')
     gui_config = LaunchConfiguration('gui')
@@ -33,7 +42,6 @@ def generate_launch_description():
 
     world_file = PathJoinSubstitution([FindPackageShare("shuttle_gazebo"), 'worlds', world_config])
     gazebo_params_file = os.path.join(get_package_share_directory("shuttle_gazebo"), 'config', 'gazebo_params.yaml')
-    # shuttle_description_path = os.path.join(get_package_share_directory('shuttle_description')) # No longer needed here
 
     # --- Gazebo ---
     gazebo = IncludeLaunchDescription(

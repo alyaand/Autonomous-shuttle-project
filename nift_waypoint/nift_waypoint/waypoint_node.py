@@ -27,6 +27,10 @@ from nav_msgs.msg import Odometry, Path
 from visualization_msgs.msg import Marker, MarkerArray
 from std_msgs.msg import ColorRGBA, Bool
 
+# --- DIAGNOSTICS IMPORTS ---
+import diagnostic_updater
+import diagnostic_msgs.msg
+
 class WaypointNode(Node):
     def __init__(self):
         super().__init__('waypoint_node')
@@ -218,9 +222,27 @@ class WaypointNode(Node):
             'route mode=lanelet shortest_path'
         )
 
+        # --- DIAGNOSTICS SETUP ---
+        self.diag_updater = diagnostic_updater.Updater(self)
+        self.diag_updater.setHardwareID("nav_stack")
+        self.diag_updater.add("Lanelet2 Router", self._diagnostics_callback)
+
         self.publish_map_markers()
         self.map_timer = self.create_timer(self.map_publish_period_s, self.publish_map_markers)
 
+    def _diagnostics_callback(self, stat):
+        stat.add("Map File", self.map_file)
+        stat.add("GNSS Fix Count", str(self.fix_count))
+        stat.add("Force Offroad Enabled", str(self.force_offroad))
+        
+        if not hasattr(self, 'lanelet_map') or len(self.lanelet_map.laneletLayer) == 0:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.ERROR, "Lanelet2 Map is EMPTY or failed to load!")
+        elif self.latest_start_lanelet is None:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.WARN, "Waiting for valid start location (GPS or 2D Pose Estimate)...")
+        else:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.OK, "Map loaded and localized to Lanelet network")
+        return stat
+    
     def fix_callback(self, msg: NavSatFix):
         if self.manual_start_selected:
             return

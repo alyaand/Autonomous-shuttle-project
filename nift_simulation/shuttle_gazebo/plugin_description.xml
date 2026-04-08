@@ -10,4 +10,8 @@
          base_class_type="rviz_common::Panel">
     <description>Monitors map to base_link transforms.</description>
   </class>
+
+  <class name="shuttle_gazebo/NodeCheckerPanel" type="shuttle_gazebo::NodeCheckerPanel" base_class_type="rviz_common::Panel">
+    <description>Displays system diagnostics and node health.</description>
+  </class>
 </library>
