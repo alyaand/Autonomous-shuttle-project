@@ -35,6 +35,9 @@ from launch.event_handlers import OnProcessIO
 from launch.events import Shutdown
 from launch_ros.actions import Node
 
+from launch.actions import ExecuteProcess
+from datetime import datetime
+
 def generate_launch_description():
     # =========================================================================
     # 1. ARGUMENTS & CONFIGURATIONS
@@ -208,6 +211,17 @@ def generate_launch_description():
     # ASSEMBLE LAUNCH DESCRIPTION
     # =========================================================================
     ld = LaunchDescription()
+
+    # Generate a timestamped folder name
+    bag_name = datetime.now().strftime("nift_bag_%Y_%m_%d-%H_%M_%S")
+    
+    record_bag = ExecuteProcess(
+        cmd=['ros2', 'bag', 'record', '-o', bag_name,
+             '/tf', '/tf_static', '/gnss/fix', '/gnss/vel', '/gnss/heading_deg',
+             '/control', '/to_can_bus', '/diagnostics', '/planned_path', '/scan'],
+        output='screen',
+        condition=UnlessCondition(sim_mode_config) # Only auto-record in the real world
+    )
     
     # Args
     ld.add_action(sim_mode_arg)
@@ -230,5 +244,7 @@ def generate_launch_description():
     ld.add_action(beacon_node)
     ld.add_action(smart_checkpoint)
     ld.add_action(hardware_error_catcher)
+
+    # ld.add_action(record_bag)       # rosbag2 recording
 
     return ld
