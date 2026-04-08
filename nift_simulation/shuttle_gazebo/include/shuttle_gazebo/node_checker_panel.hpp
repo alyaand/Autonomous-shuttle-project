@@ -11,6 +11,7 @@
 #include <map>
 #include <string>
 #include <mutex>
+#include <utility> // For std::pair
 
 namespace shuttle_gazebo
 {
@@ -34,8 +35,8 @@ private:
   rclcpp::Node::SharedPtr node_;
   rclcpp::Subscription<diagnostic_msgs::msg::DiagnosticArray>::SharedPtr diag_sub_;
 
-  // Thread-safe map to store the latest status of each component
-  std::map<std::string, int8_t> status_map_;
+  // UPDATED: Now stores both the Status Level (int8_t) and the Message (std::string)
+  std::map<std::string, std::pair<int8_t, std::string>> status_map_;
   std::mutex map_mutex_;
 };
 

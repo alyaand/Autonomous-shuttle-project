@@ -32,6 +32,10 @@ from geometry_msgs.msg import Vector3   # for tuning params
 from nift_control.utils.can_node import Gear, set_command, set_estop
 from nift_control.utils.implementations import *
 
+# --- DIAGNOSTICS IMPORTS ---
+import diagnostic_updater
+import diagnostic_msgs.msg
+
 # Constants
 CONTROL_FREQUENCY = 20      # [Hz]
 WATCHDOG_TIMEOUT = 0.5
@@ -72,10 +76,30 @@ class ControlNode(Node):
         self.desired_speed = 0.0
         self.desired_steer = 0.0
 
+        # --- DIAGNOSTICS SETUP ---
+        self.diag_updater = diagnostic_updater.Updater(self)
+        self.diag_updater.setHardwareID("control_stack")
+        self.diag_updater.add("ADRC & Bridge", self._diagnostics_callback)
+
         # Control loop (20Hz, faster rate compared to planner)
         self.timer = self.create_timer(1.0/CONTROL_FREQUENCY, self.control_loop)
 
     #==================== CALLBACK FUNCTIONS ========================#
+    def _diagnostics_callback(self, stat):
+        stat.add("Current Mode", self.state)
+        stat.add("Bridge State", str(self.bridge.state.name))
+        stat.add("Target Speed", f"{self.desired_speed:.2f}")
+        
+        dt_watchdog = (self.get_clock().now() - self.last_control_time).nanoseconds / 1e9
+        
+        if self.state == "estop":
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.ERROR, "E-STOP ACTIVE")
+        elif dt_watchdog > WATCHDOG_TIMEOUT:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.WARN, "Watchdog Silenced (Waiting for commands)")
+        else:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.OK, "Active and Outputting CAN frames")
+        return stat
+    
     def gps_vel_callback(self, msg: TwistStamped):
         speed = msg.twist.linear.x
 
