@@ -1,13 +1,35 @@
+#!/usr/bin/env python3
+"""
+File: steering_controllers.py
+Author: Kane Weng
+Date: Mar 21, 2026
+
+Description:
+  Contains the lateral (steering) control algorithms for the NiFT planner. 
+  Currently decoupled from the longitudinal control stack to allow for easier 
+  testing in simulation environments. It imports physical vehicle dimensions 
+  from the centralized ShuttleConfig to ensure accurate kinematic calculations.
+
+  Key Features:
+  - Pure Pursuit Controller: Features an adaptive lookahead distance that scales 
+    with the vehicle's current velocity, calculating the required Ackermann 
+    steering angle to smoothly track a path.
+  - Simple Go-To Controller: A basic proportional heading controller targeting 
+    the immediate next waypoint, serving as a fallback or testing baseline.
+  - Extensible Design: New lateral controllers can be easily swapped into the 
+    planner by matching the `compute_steering` input/output signature.
+
+Usage:
+  Imported directly by the main planner node to compute steering targets.
+  from nift_planner.steering_controllers import PurePursuitController
+"""
+
 import math
 import numpy as np
+from nift_integration.shuttle_config import ShuttleConfig
 
-# ==========================================
-# VEHICLE CONSTANTS
-# ==========================================
-SHUTTLE_WHEELBASE = 2.082           # [m]
-SHUTTLE_MAX_STEERING_ANGLE = 0.2618 # [rad], equivalent to ±15 degrees
-SHUTTLE_MAX_SPEED = 4.91744         # [m/s]
-
+# Import centralized vehicle configuration
+config = ShuttleConfig()
 
 # ==========================================
 # LATERAL CONTROLLERS
@@ -40,7 +62,7 @@ class PurePursuitController:
         alpha = math.atan2(math.sin(alpha), math.cos(alpha))    # Normalize alpha
         
         # Ackermann Steering Formula
-        steering_angle = math.atan2(2.0 * SHUTTLE_WHEELBASE * math.sin(alpha), ld)
+        steering_angle = math.atan2(2.0 * config.wheel_base * math.sin(alpha), ld)
 
         return steering_angle, tx, ty, ld, new_idx
 
