@@ -21,7 +21,7 @@ Description:
     system if the CAN interface is down.
 
 Usage:
-  ros2 launch nift_integration system.launch.py [sim_mode:=true/false]
+  ros2 launch nift_integration system.launch.py [sim_mode:=true/false] [gui:=true/false] [world:=<world_file>]
 """
 
 import os

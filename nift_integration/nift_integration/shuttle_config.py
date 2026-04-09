@@ -1,3 +1,31 @@
+#!/usr/bin/env python3
+"""
+File: shuttle_config.py
+Author: Kane Weng
+Date: Apr 2, 2026
+
+Description:
+  A centralized configuration module that defines the static physical, geometric, 
+  and kinematic properties of the NiFT shuttle. By utilizing a frozen dataclass, 
+  this module acts as a strict "single source of truth" for the vehicle's parameters, 
+  ensuring that critical constants cannot be accidentally modified during runtime 
+  by other nodes.
+
+  Key Features:
+  - Immutable State: The `@dataclass(frozen=True)` decorator makes all instantiated 
+    parameters read-only, providing execution safety across the software stack.
+  - Comprehensive Grouping: Keeps geometric parameters (dimensions, wheelbase) and 
+    dynamic limits (max acceleration, steering limits) tightly coupled and easy to reference.
+  - Zero-Overhead Integration: Easily imported by planners, controllers, and simulators 
+    that require exact physical measurements to calculate vehicle kinematics.
+
+Usage:
+  from nift_integration.shuttle_config import ShuttleConfig
+  
+  config = ShuttleConfig()
+  print(f"Vehicle Wheelbase: {config.wheel_base} m")
+  print(f"Max Steering Angle: {config.max_steering_angle} rad")
+"""
 from dataclasses import dataclass
 
 @dataclass(frozen=True)  # frozen=True makes the values read-only

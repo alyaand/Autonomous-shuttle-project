@@ -1,3 +1,33 @@
+"""
+File: shuttle_tf_node.py
+Author: Kane Weng
+Date: Feb 21, 2026
+
+Description:
+  The primary localization bridge for the NiFT shuttle. This node is responsible 
+  for translating raw GNSS data (latitude, longitude, and compass heading) into 
+  a local Cartesian coordinate system ('map' frame) and broadcasting the 
+  dynamic transform to the vehicle's center ('base_link' frame).
+
+  It uses Lanelet2's UTM projection to align incoming GPS coordinates with the 
+  loaded map. Crucially, it mathematically corrects for the physical placement 
+  of the GNSS antenna (which is mounted offset from the vehicle's true center) 
+  using a rotation matrix, ensuring accurate vehicle bounding box placement 
+  in RViz and the planner.
+
+  Key Features:
+  - UTM Map Projection: Anchors the dynamic coordinate frame to the static 
+    Mcity Lanelet2 map origin to ensure the planner and real world align.
+  - Antenna Offset Compensation: Dynamically rotates the static GNSS offset 
+    (e.g., 1.3m forward of base_link) based on the vehicle's current yaw 
+    to calculate the true base_link position.
+  - GNSS Watchdog: Publishes hardware diagnostics and throws an error state 
+    if a GPS fix is lost or goes stale for more than 2.0 seconds.
+
+Usage:
+  ros2 run nift_integration shuttle_tf_node
+"""
+
 import math
 import os
 import rclpy
@@ -23,7 +53,7 @@ class ShuttleDynamicBroadcaster(Node):
         self.current_yaw_enu = 0.0  # Radians, East = 0
 
         # Offsets: GNSS relative to base_link (in meters)
-        self.gnss_offset_x = 0.0        # tbd, 1.3
+        self.gnss_offset_x = 1.3        # front beacon is 1.3 meter away from the center (base_link)
         self.gnss_offset_y = 0.0
 
         # --- Same values as waypoint_node (hardcoded) ---
@@ -136,8 +166,8 @@ class ShuttleDynamicBroadcaster(Node):
         t.transform.translation.x = float(base_x)
         t.transform.translation.y = float(base_y)
         t.transform.translation.z = 0.0
-        t.transform.rotation.z = math.sin(self.current_yaw_enu / 2.0)
-        t.transform.rotation.w = math.cos(self.current_yaw_enu / 2.0)
+        t.transform.rotation.z = math.sin(self.current_yaw_enu / 2.0)   # Quaternion here
+        t.transform.rotation.w = math.cos(self.current_yaw_enu / 2.0)   # Quaternion here
 
         self.tf_broadcaster.sendTransform(t)
 
