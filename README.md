@@ -1,100 +1,98 @@
 # NiFT Autonomous Shuttle - Software Workspace
 
-This repository contains the core software stack for the NiFT autonomous shuttle platform, including vehicle control, GNSS localization, and system integration.
+Welcome to the central repository for the **NiFT autonomous shuttle platform**. This workspace contains the complete ROS 2 software stack required to operate the vehicle, encompassing high-level trajectory planning, active disturbance rejection control (ADRC), GNSS-RTK localization, hardware CAN integration, and a comprehensive simulation environment.
 
-## 📂 Repository Structure
+## 📂 System Architecture & Packages
 
-Main Packages
-* [**nift_planner**](./nift_planner/)
-* [**nift_control**](./nift_control/)
-* [**nift_gnss_beacon**](./nift_gnss_beacon/)
-* [**nift_perception**](./nift_perception/)
-* [**nift_integration**](./nift_integration/)
-* [**ros2_socketcan**](./ros2_socketcan/)
+### Core Hardware & Control Stack
+* [**nift_control**](./nift_control/): High-frequency (20Hz) lateral/longitudinal execution, ADRC controllers, Tkinter GUI dashboard, and the ROS-to-CAN state machine bridge.
+* [**nift_planner**](./nift_planner/): Adaptive pure pursuit, cross-track error monitoring, and global waypoint trajectory following.
+* [**nift_gnss_beacon**](./nift_gnss_beacon/): Hardware interfaces and serial parsers for the RTK GNSS localization beacons.
+* [**nift_perception**](./nift_perception/): LiDAR and camera processing pipelines for obstacle detection.
+* [**nift_integration**](./nift_integration/): System-wide configurations (`ShuttleConfig`), master bringup scripts, and dynamic TF broadcasters (Map -> Base Link).
+* [**ros2_socketcan**](./ros2_socketcan/): Low-level Linux SocketCAN drivers for direct hardware communication.
 
-Simulation Packges in [nift_simulation](./nift_simulation/)
-- [**shuttle_description**](./nift_simulation//shuttle_description/)
-- [**shuttle_gazebo**](./nift_simulation//shuttle_gazebo/)
-- [**shuttle_bringup**](./nift_simulation//shuttle_bringup/)
-- [**shuttle_perception**](./nift_simulation//shuttle_perception/)
-- [**shuttle_navigation**](./nift_simulation//shuttle_navigation/)
+### Simulation Stack ([`nift_simulation`](./nift_simulation/))
+* [**shuttle_description**](./nift_simulation/shuttle_description/): URDF/Xacro models, 3D CAD meshes, and collision geometries.
+* [**shuttle_gazebo**](./nift_simulation/shuttle_gazebo/): Gazebo Classic physics environments and custom RViz 2 control/diagnostic plugins.
+
+---
 
 ## 🛠️ Setup and Installation
 
 ### 1. Prerequisites
-* **OS**: Ubuntu 22.04
-* **ROS 2**: Humble (installed at `/opt/ros/humble`)
-* **CAN Dependency and lanelet2 Depnedency**: 
+Ensure your development environment meets the following requirements:
+* **OS**: Ubuntu 22.04 LTS
+* **ROS 2**: Humble Hawksbill (installed at `/opt/ros/humble`)
+
+Install the required ROS 2 dependencies (CAN interfaces, Gazebo, and Lanelet2):
 ```bash
 sudo apt update
-sudo apt install ros-${ROS_DISTRO}-can-msgs         # CAN
-sudo apt install ros-${ROS_DISTRO}-gazebo-ros-pkgs  # Gazebo
-sudo apt install ros-humble-lanelet2
+sudo apt install ros-humble-can-msgs ros-humble-gazebo-ros-pkgs ros-humble-lanelet2
 ```
 
+### 2. Build the Workspace
+For a clean installation, clone the repository into a new workspace and use the provided bootstrap script to build all packages.
 
-### 2. Build the Workspace (Teammates)
-Create a new ros_ws
 ```bash
-# Clone this repo into a new workspace:
-mkdir -p ~/nift_ws && cd $_
-git clone https://github.com/XAct1HP/NiFTRepoWinter2026.git
-mv NiFTRepoWinter2026 src
+# 1. Create workspace and clone
+mkdir -p ~/nift_ws && cd ~/nift_ws
+git clone https://github.com/XAct1HP/NiFTRepoWinter2026.git src
 
-# Build with bootstrap.sh
+# 2. Build using the automated script
 ./src/bootstrap.sh
 
-# Source
+# 3. Source the environment
 source /opt/ros/humble/setup.bash
 source install/setup.bash
 ```
 
-## 🚀 Usage
+---
 
-### Running Vehicle Control
-To start the CAN mapping and planner nodes, use these commands in separate terminals:
+## 🚀 Usage Guide
+
+The `nift_integration` package provides master launch files to easily spin up the entire system. You can toggle between simulation and physical hardware testing using the `sim_mode` parameter.
+
+### 1. Full System Simulation
+Boots the Gazebo physics simulator, loads the Mcity world, and launches the entire autonomy stack (perception, planning, control, and RViz) for end-to-end testing.
+
 ```bash
-# Terminal 1: CAN interface
-sudo ip link set can0 up type can bitrate 500000            # Bring up Linux CAN interface
-ros2 launch ros2_socketcan socket_can_bridge.launch.xml     # ROS2-CAN Bridge
+ros2 launch nift_integration system.launch.py
 ```
+*(Note: To run Gazebo GUI, add `gui:=true`; To run specific Gazebo world, add `world:=<world-file>`)*
+
+### 2. Real-World Physical Deployment
+Initializes the hardware base layer (SocketCAN, GNSS beacon, TF broadcaster). Implements the "Smart Checkpoint": the autonomy stack and hardware control remain safely withheld until the beacon publishes an `auth_ok` authentication signal. Automatically records a timestamped rosbag.
+
 ```bash
-# Terminal 2: Control node
-ros2 run nift_control control_node
+# 1. Bring up the Linux CAN interface
+sudo ip link set can0 up type can bitrate 500000
+
+# 2. Launch the real-world stack
+ros2 launch nift_integration system.launch.py sim_mode:=false
 ```
+*Requires a `.env` file in the `nift_gnss_beacon` directory containing your active `MCITY_OCTANE_KEY`.*
+
+---
+
+## 🛠️ Standalone Testing & Debugging Tools
+
+The workspace includes several utility nodes for isolated testing without launching the full autonomy stack:
+
+**View the Vehicle URDF in RViz (No Simulation):**
 ```bash
-# Terminal 3: Planner node
-ros2 run nift_control planner_node      # The planner node has not publish to /control topic yet
+ros2 launch shuttle_description robot_view.launch.py
 ```
-*Note:* run `ros2 run nift_control can_node` for manual testing CAN interface
 
-### Running GNSS Localization
-Ensure you have a **.env** file located in the **nift_gnss_beacon** directory containing your **MCITY_OCTANE_KEY**.
+**Launch the Control Dashboard GUI (Live Telemetry & ADRC Tuning):**
 ```bash
-ros2 run nift_gnss_beacon beacon_node
+ros2 run nift_control control_gui
+
+# Launch script for ADRC tuning
+ros2 launch nift_control control_test.launch.py
 ```
-### Running Integration
-Here's a testing launch file that sets up the transformation (tf2):
+
+**Test Planner Visualizations (Render Waypoints in RViz):**
 ```bash
-ros2 launch nift_integration shuttle_tf.launch.py
+ros2 run shuttle_gazebo waypoint_visualizer --ros-args -p waypoints:="[0.0, 0.0, 5.0, 0.0, 10.0, 5.0]"
 ```
-
-## 🎯 Git Commit Conventions
-
-Some **Conventional Commits** standard:
-
-` <type>[optional scope]: <description> `
-
-### Commit Types
-| Type | Description |
-| :--- | :--- |
-| **feat** | A new feature for the system |
-| **fix** | A bug fix |
-| **docs** | Documentation changes only |
-| **style** | Formatting, missing semi-colons, etc; no code change |
-| **refactor** | Refactoring code that neither fixes a bug nor adds a feature |
-| **perf** | A code change that improves performance |
-| **test** | Adding missing tests or correcting existing tests |
-| **chore** | Changes to the build process or auxiliary tools (e.g., bootstrap scripts) |
-
-Example: `feat(gnss): add serial parser`

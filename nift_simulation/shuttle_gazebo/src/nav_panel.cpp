@@ -1,7 +1,7 @@
 /*
  * File: nav_panel.cpp
  * Author: Kane Weng
- * Date: Mar 21, 2026
+ * Date: Apr 8, 2026
  *
  * Description:
  * Implementation of the NavPanel RViz 2 plugin. This file handles the Qt GUI 
@@ -74,4 +74,22 @@ void NavPanel::telemetryCallback(const std_msgs::msg::String::SharedPtr msg)
   QMetaObject::invokeMethod(telemetry_label_, "setText", Qt::QueuedConnection, Q_ARG(QString, text));
 }
 
-void
+void NavPanel::onStartButtonClicked()
+{
+  if (!nav_client_->wait_for_service(std::chrono::seconds(1))) {
+    start_button_->setText("Service Not Found!");
+    start_button_->setStyleSheet("background-color: #e74c3c; color: white; font-weight: bold; padding: 10px;");
+    return;
+  }
+
+  auto request = std::make_shared<std_srvs::srv::Trigger::Request>();
+  nav_client_->async_send_request(request);
+  
+  start_button_->setText("Navigation Running");
+  start_button_->setStyleSheet("background-color: #3498db; color: white; font-weight: bold; padding: 10px;");
+  start_button_->setEnabled(false); 
+}
+
+} // namespace shuttle_gazebo
+
+PLUGINLIB_EXPORT_CLASS(shuttle_gazebo::NavPanel, rviz_common::Panel)
