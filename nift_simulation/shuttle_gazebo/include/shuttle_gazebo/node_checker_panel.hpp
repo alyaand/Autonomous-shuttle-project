@@ -1,3 +1,28 @@
+/*
+ * File: node_checker_panel.hpp
+ * Author: Kane Weng
+ * Date: Apr 7, 2026
+ *
+ * Description:
+ * Header file for the Node Checker RViz 2 panel. This plugin serves as a 
+ * centralized health monitor for the NiFT software stack. It subscribes to 
+ * standard ROS 2 diagnostic messages and parses them into a human-readable 
+ * text display, allowing operators to see exactly which nodes are healthy, 
+ * warning, or in an error state.
+ *
+ * Key Features:
+ * - Diagnostic Aggregation: Listens to the standard '/diagnostics' topic to 
+ * gather status reports from the control, navigation, and hardware bridges.
+ * - Thread-Safe Architecture: Utilizes a std::mutex to safely hand off 
+ * asynchronous ROS 2 callback data to the synchronous Qt GUI thread.
+ * - Detailed State Tracking: Stores both the severity level (int8_t) and the 
+ * string message to provide comprehensive context on failures.
+ *
+ * Usage:
+ * Compiled automatically as a pluginlib export. In RViz 2, navigate to 
+ * Panels -> Add New Panel -> shuttle_gazebo -> NodeCheckerPanel.
+ */
+
 #ifndef SHUTTLE_GAZEBO_NODE_CHECKER_PANEL_HPP
 #define SHUTTLE_GAZEBO_NODE_CHECKER_PANEL_HPP
 

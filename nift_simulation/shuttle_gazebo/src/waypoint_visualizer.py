@@ -1,4 +1,28 @@
 #!/usr/bin/env python3
+"""
+File: waypoint_visualizer.py
+Author: Kane Weng
+Date: Feb 28, 2026
+
+Description:
+  A dedicated visualization node for the NiFT planner. This script reads a flat 
+  list of waypoint coordinates from a ROS 2 parameter and translates them into 
+  standard RViz visualization markers. It allows operators to see exactly 
+  where the shuttle is attempting to navigate on the map.
+
+  Key Features:
+  - Parameter Parsing: Automatically groups a flattened 1D array parameter 
+    (e.g., [x1, y1, x2, y2]) into functional 2D waypoint pairs.
+  - Dual-Layer Rendering: Publishes distinct green spheres to indicate exact 
+    waypoint nodes, overlaid with a connected yellow line strip to clearly 
+    illustrate the continuous planned trajectory.
+  - Low Overhead: Bundles all visual elements into a single MarkerArray 
+    published at 1Hz, minimizing unnecessary topic bandwidth.
+
+Usage:
+  ros2 run nift_planner waypoint_visualizer --ros-args -p waypoints:="[0.0, 0.0, 5.0, 0.0, 10.0, 5.0]"
+"""
+
 import rclpy
 from rclpy.node import Node
 from visualization_msgs.msg import Marker, MarkerArray

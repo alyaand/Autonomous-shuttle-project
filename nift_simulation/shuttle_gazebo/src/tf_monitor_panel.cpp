@@ -1,3 +1,24 @@
+/*
+ * File: tf_monitor_panel.cpp
+ * Author: Kane Weng
+ * Date: Apr 7, 2026
+ *
+ * Description:
+ * Implementation of the TfMonitorPanel RViz 2 plugin. Contains the logic to 
+ * actively query the tf2 buffer, extract the spatial relationship between the 
+ * 'map' and 'base_link' frames, and format the resulting translation and yaw 
+ * rotation into a clean, inline UI display.
+ *
+ * Key Features:
+ * - Quaternion Conversion: Translates standard ROS 2 quaternion rotations into 
+ * human-readable Euler yaw angles (degrees) for quick visual debugging.
+ * - Exception Handling: Safely catches tf2::TransformException errors to notify 
+ * the operator directly in the GUI if the transform tree breaks.
+ *
+ * Usage:
+ * Compiled as part of the shuttle_gazebo pluginlib library.
+ */
+
 #include "shuttle_gazebo/tf_monitor_panel.hpp"
 #include <pluginlib/class_list_macros.hpp>
 #include <QString>

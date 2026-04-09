@@ -1,3 +1,25 @@
+/*
+ * File: node_checker_panel.cpp
+ * Author: Kane Weng
+ * Date: Apr 7, 2026
+ *
+ * Description:
+ * Implementation of the NodeCheckerPanel RViz 2 plugin. This file manages the 
+ * parsing of standard ROS 2 diagnostic arrays, applying thread-safe locks, and 
+ * dynamically generating an HTML table to visually represent the health state 
+ * of the system.
+ *
+ * Key Features:
+ * - Dynamic HTML Formatting: Maps standard diagnostic byte levels (OK, WARN, ERROR) 
+ * to distinct colors and icons (Green Circle, Yellow Triangle, Red Cross) for 
+ * immediate visual feedback.
+ * - Smart Context Display: Automatically expands failing or warning nodes to show 
+ * the specific error message, while keeping healthy nodes clean and compact.
+ *
+ * Usage:
+ * Compiled as part of the shuttle_gazebo pluginlib library.
+ */
+
 #include "shuttle_gazebo/node_checker_panel.hpp"
 #include <pluginlib/class_list_macros.hpp>
 #include <QString>
