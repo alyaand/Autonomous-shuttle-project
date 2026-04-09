@@ -3,19 +3,14 @@
 <package format="3">
   <name>nift_control</name>
   <version>0.0.0</version>
-  <description>Control and Planning nodes for the NiFT autonomous shuttle.</description>
+  <description>Control system for the NiFT autonomous shuttle.</description>
   <maintainer email="kaichi@umich.edu">kane</maintainer>
   <license>Apache-2.0</license>
 
   <depend>rclpy</depend>
   
   <depend>geometry_msgs</depend>
-  <depend>sensor_msgs</depend>
-  <depend>sensor_msgs_py</depend>
-  <depend>rcl_interfaces</depend>
-  <depend>tf2_ros</depend>
-
-  <exec_depend>python3-numpy</exec_depend>
+  <depend>can_msgs</depend> <exec_depend>python3-numpy</exec_depend>
 
   <test_depend>ament_copyright</test_depend>
   <test_depend>ament_flake8</test_depend>

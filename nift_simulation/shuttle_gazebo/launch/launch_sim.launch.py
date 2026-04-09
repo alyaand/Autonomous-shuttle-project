@@ -1,3 +1,22 @@
+"""
+File: launch_sim.launch.py
+Author: Kane Weng
+Date: Feb 24, 2026
+
+Description:
+  This launch file initializes the Gazebo simulation environment for the NiFT shuttle.
+  It handles spawning the vehicle model (URDF/Xacro), starting the robot_state_publisher,
+  loading the joint_state_broadcaster and ackermann_like_controller via ros2_control,
+  and launching the initial pose teleportation node.
+
+Usage:
+  ros2 launch shuttle_gazebo launch_sim.launch.py [arguments]
+
+Arguments:
+  gui:=<true|false>             (Default: false) Open the Gazebo client window.
+  world:=<world_file>           (Default: empty.world) Load a specific world from shuttle_gazebo/worlds/.
+  use_sim_time:=<true|false>    (Default: true) Use simulation time.
+"""
 import os
 
 from launch_ros.actions import Node
@@ -13,34 +32,16 @@ from ament_index_python.packages import get_package_share_directory
 
 def generate_launch_description():
     # --- Launch Arguments ---
-    use_sim_time = DeclareLaunchArgument(
-        'use_sim_time', default_value='true', description='Use simulation time'
-    )
-    
-    # Toggle for the Gazebo UI window
-    use_gazebo_gui = DeclareLaunchArgument(
-        'gui', default_value='false', description='Open the Gazebo client window'
-    )
-    
-    # Toggle for RViz
-    use_rviz = DeclareLaunchArgument(
-        'rviz', default_value='true', description='Open RViz'
-    )
-
-    # Read world file
-    world_arg = DeclareLaunchArgument(
-        'world', default_value='empty.world', description='Name of the world file to load from shuttle_gazebo/worlds/'
-    )
+    use_sim_time = DeclareLaunchArgument('use_sim_time', default_value='true', description='Use simulation time')
+    use_gazebo_gui = DeclareLaunchArgument('gui', default_value='false', description='Open the Gazebo client window')   # Toggle for the Gazebo UI window
+    world_arg = DeclareLaunchArgument('world', default_value='empty.world', description='Name of the world file to load from shuttle_gazebo/worlds/')
 
     use_sim_time_config = LaunchConfiguration('use_sim_time')
     gui_config = LaunchConfiguration('gui')
-    rviz_config = LaunchConfiguration('rviz')
     world_config = LaunchConfiguration('world')
 
     world_file = PathJoinSubstitution([FindPackageShare("shuttle_gazebo"), 'worlds', world_config])
     gazebo_params_file = os.path.join(get_package_share_directory("shuttle_gazebo"), 'config', 'gazebo_params.yaml')
-    waypoint_file = os.path.join(get_package_share_directory('shuttle_navigation'), 'config', 'waypoints.yaml')
-    shuttle_description_path = os.path.join(get_package_share_directory('shuttle_description'))
 
     # --- Gazebo ---
     gazebo = IncludeLaunchDescription(
@@ -67,6 +68,17 @@ def generate_launch_description():
         parameters=[robot_description, {'use_sim_time': use_sim_time_config}]
     )
 
+    initialpose_teleport = Node(
+        package='shuttle_gazebo',
+        executable='initialpose_teleport.py',
+        name='initialpose_teleport',
+        output='screen',
+        parameters=[{
+            'use_sim_time': use_sim_time_config,
+            'odom_topic': '/ackermann_like_controller/odom',
+        }]
+    )
+
     spawn_entity = Node(
         package='gazebo_ros',
         executable='spawn_entity.py',
@@ -86,29 +98,9 @@ def generate_launch_description():
         output='screen'
     )
 
-    # --- Visualization ---
-    rviz = Node(
-        package='rviz2',
-        executable='rviz2',
-        arguments=['-d', os.path.join(shuttle_description_path, 'rviz/navigation.rviz')],
-        output='screen',
-        parameters=[{'use_sim_time': use_sim_time_config}],
-        condition=IfCondition(rviz_config)
-    )
-
-    waypoint_visualizer = Node(
-        package='shuttle_gazebo',
-        executable='waypoint_visualizer.py',
-        name='waypoint_visualizer',
-        output='screen',
-        parameters=[{'use_sim_time': use_sim_time_config}, waypoint_file],
-        condition=IfCondition(rviz_config)
-    )
-
     return LaunchDescription([
         use_sim_time,
         use_gazebo_gui,
-        use_rviz,
         world_arg,
         RegisterEventHandler(
             event_handler=OnProcessExit(target_action=spawn_entity, on_exit=[load_joint_state_broadcaster])
@@ -118,7 +110,6 @@ def generate_launch_description():
         ),
         gazebo,
         node_robot_state_publisher,
+        initialpose_teleport,
         spawn_entity,
-        rviz,
-        waypoint_visualizer,
     ])

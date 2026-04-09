@@ -10,12 +10,18 @@
   <buildtool_depend>ament_cmake</buildtool_depend>
   <depend>gazebo_ros</depend>
   <depend>gazebo_ros2_control</depend>
+  <depend>gazebo_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>rclpy</depend>
   <depend>shuttle_description</depend>
+  <depend>tf2_ros</depend>
   <depend>rclcpp</depend>
   <depend>rviz_common</depend>
   <depend>std_srvs</depend>
   <depend>pluginlib</depend>
   <depend>qtbase5-dev</depend>
+  <depend>diagnostic_msgs</depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>

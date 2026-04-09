@@ -14,11 +14,15 @@ setup(
         ('share/' + package_name, ['package.xml']),
         (os.path.join('share', package_name, 'launch'), glob(os.path.join('launch', '*launch.[pxy][yma]*'))),
     ],
-    install_requires=['setuptools', 'numpy'],
+    install_requires=[
+        'setuptools',
+        'numpy',
+        # cvxpy and casadi removed since CBF node was archived
+    ],
     zip_safe=True,
     maintainer='kane',
     maintainer_email='kaichi@umich.edu',
-    description='Control and planning nodes for NiFT autonomous shuttle',
+    description='Control System for NiFT autonomous shuttle',
     license='Apache License 2.0',
     extras_require={
         'test': [
@@ -27,10 +31,9 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'can_node = nift_control.can_node:main',
-            'control_node = nift_control.control_node_ADRC_only:main',      # Tuning the param first
+            'control_node = nift_control.control_node:main',      
             'control_gui = nift_control.control_gui:main',
-            'pid_grapher = nift_control._pid_grapher:main'
+            'pid_grapher = nift_control.utils._pid_grapher:main'        
         ],
     },
 )

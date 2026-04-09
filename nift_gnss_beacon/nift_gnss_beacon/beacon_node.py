@@ -14,6 +14,10 @@ from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import NavSatFix, NavSatStatus
 from geometry_msgs.msg import TwistStamped
 
+# --- DIAGNOSTICS SETUP ---
+import diagnostic_updater
+import diagnostic_msgs.msg
+
 
 def iso8601_to_ros_time(node: Node, s: str):
     """
@@ -168,6 +172,19 @@ class BeaconNode(Node):
 
         # Timer to publish (50 Hz timer is fine; only publishes when data exists)
         self.timer = self.create_timer(0.02, self._publish_latest)
+
+        # --- DIAGNOSTICS SETUP ---
+        self.diag_updater = diagnostic_updater.Updater(self)
+        self.diag_updater.setHardwareID("gnss_beacon")
+        self.diag_updater.add("Octane Server Connection", self._diagnostics_callback)
+
+    def _diagnostics_callback(self, stat):
+        # Check if the Socket.io client is currently connected
+        if hasattr(self, 'sio') and self.sio.connected:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.OK, "Connected to RTK Server")
+        else:
+            stat.summary(diagnostic_msgs.msg.DiagnosticStatus.ERROR, "DISCONNECTED from Server")
+        return stat
 
     # def _handle_payload(self, payload: dict):
     #     n = normalize(payload)

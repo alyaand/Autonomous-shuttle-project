@@ -15,6 +15,7 @@ find_package(rviz_common REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
+find_package(diagnostic_msgs REQUIRED)
 
 # Qt5 setup for the UI
 find_package(Qt5 REQUIRED COMPONENTS Core Widgets)
@@ -37,6 +38,10 @@ endif()
 add_library(shuttle_gazebo_rviz_plugins SHARED
   src/nav_panel.cpp
   include/shuttle_gazebo/nav_panel.hpp
+  src/tf_monitor_panel.cpp
+  include/shuttle_gazebo/tf_monitor_panel.hpp
+  src/node_checker_panel.cpp
+  include/shuttle_gazebo/node_checker_panel.hpp
 )
 
 target_include_directories(shuttle_gazebo_rviz_plugins PUBLIC
@@ -50,6 +55,7 @@ ament_target_dependencies(shuttle_gazebo_rviz_plugins
   std_srvs
   std_msgs
   pluginlib
+  diagnostic_msgs
 )
 target_link_libraries(shuttle_gazebo_rviz_plugins Qt5::Widgets)
 
@@ -64,6 +70,7 @@ install(DIRECTORY
 
 # Install the python script
 install(PROGRAMS
+  src/initialpose_teleport.py
   src/waypoint_visualizer.py
   DESTINATION lib/${PROJECT_NAME}
 )

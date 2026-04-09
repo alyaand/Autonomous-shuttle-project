@@ -1,3 +1,26 @@
+/*
+ * File: nav_panel.hpp
+ * Author: Kane Weng
+ * Date: Mar 21, 2026
+ *
+ * Description:
+ * Header file for the NiFT shuttle's custom RViz 2 navigation panel. 
+ * This GUI plugin provides operators with a direct interface to interact 
+ * with and monitor the autonomous navigation stack directly from within 
+ * the RViz visualization environment.
+ *
+ * Key Features:
+ * - One-Click Activation: Provides a UI button linked to the 
+ * 'start_navigation' service to safely trigger the WaypointFollowerGlobal node.
+ * - Live Telemetry Feed: Subscribes to the '/nav_telemetry' topic and 
+ * updates the panel display with real-time metrics (e.g., target speed, 
+ * cross-track error, distance to goal).
+ *
+ * Usage:
+ * Compiled automatically as a pluginlib export. In RViz 2, navigate to 
+ * Panels -> Add New Panel -> shuttle_gazebo -> NavPanel.
+ */
+
 #ifndef SHUTTLE_GAZEBO_NAV_PANEL_HPP
 #define SHUTTLE_GAZEBO_NAV_PANEL_HPP
 

@@ -1,3 +1,25 @@
+/*
+ * File: nav_panel.cpp
+ * Author: Kane Weng
+ * Date: Apr 8, 2026
+ *
+ * Description:
+ * Implementation of the NavPanel RViz 2 plugin. This file handles the Qt GUI 
+ * initialization, ROS 2 node creation, and the threading logic required to 
+ * safely bridge asynchronous ROS callbacks (like telemetry updates) with the 
+ * synchronous Qt UI thread.
+ *
+ * Key Features:
+ * - Qt/ROS Integration: Safely updates the GUI using QMetaObject::invokeMethod
+ * to prevent cross-thread UI crashes when receiving ROS telemetry messages.
+ * - Service Client Logic: Manages the state of the "Start Navigation" button,
+ * disabling it and providing visual UI feedback when the service is called 
+ * or if the server is unreachable.
+ *
+ * Usage:
+ * Compiled as part of the shuttle_gazebo pluginlib library.
+ */
+
 #include "shuttle_gazebo/nav_panel.hpp"
 #include <pluginlib/class_list_macros.hpp>
 #include <QTimer>
