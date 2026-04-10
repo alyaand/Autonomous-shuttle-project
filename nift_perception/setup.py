@@ -24,7 +24,7 @@ setup(
     },
     entry_points={
         'console_scripts': [
-            'lidar_node = nift_perception.lidar_node:main',
+            'lidar_node = nift_perception.lidar_node:main'
         ],
     },
 )
