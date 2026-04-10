@@ -237,7 +237,8 @@ class WaypointFollowerGlobal(Node):
             self.cmd_pub.publish(msg)
         else:
             msg = TwistStamped()
-            msg.header.frame_id = 'go'  
+            msg.header.stamp = self.get_clock().now().to_msg() # <--- ADD THIS
+            msg.header.frame_id = 'base_link'                  # <--- CHANGE TO 'base_link' (unless 'go' is strictly required by your CAN node)
             msg.twist.linear.x = float(target_speed)
             msg.twist.angular.z = float(target_steer)
             self.cmd_pub.publish(msg)
@@ -261,7 +262,10 @@ class WaypointFollowerGlobal(Node):
         if self.use_sim_mode:
             self.cmd_pub.publish(Twist())
         else:
-            self.cmd_pub.publish(TwistStamped())
+            msg = TwistStamped()
+            msg.header.stamp = self.get_clock().now().to_msg() # <--- ADD THIS
+            msg.header.frame_id = 'base_link'                  # <--- ADD THIS
+            self.cmd_pub.publish(msg)
 
     def _get_robot_pose(self):
         try:
